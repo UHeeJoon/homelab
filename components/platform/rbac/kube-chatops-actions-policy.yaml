@@ -1,0 +1,85 @@
+# kube-chatops 의 조치 계정(aiops/n8n-actions)이 할 수 있는 변경을 API 서버에서 한 번 더 좁힌다.
+# RBAC 는 "어느 네임스페이스의 어떤 종류" 까지만 좁힐 수 있고 라벨·어노테이션이나 바뀌는 내용은 못 본다.
+# 그래서 대상 이름을 Role 에 적는 대신(앱이 늘 때마다 고쳐야 한다) 대상이 스스로 선언하게 하고 여기서 강제한다.
+#   네임스페이스: 그 ns 에 n8n-actions 용 RoleBinding 이 있어야 한다 (kube-chatops-deploy 의 */security/rbac.yaml)
+#   Deployment : 어노테이션 kube-chatops.io/actions 에 restart 가 있어야 하고, 재시작 표시 말고는 바꿀 수 없다
+#   파드       : 라벨·어노테이션만 바꿀 수 있고(격리), 격리 라벨이 붙은 파드만 지울 수 있다
+# 이 계정의 요청에만 적용된다 (matchConditions). 다른 사용자·컨트롤러는 영향이 없다.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kube-chatops-actions-deployments
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [deployments]
+  matchConditions:
+    - name: n8n-actions-only
+      expression: request.userInfo.username == 'system:serviceaccount:aiops:n8n-actions'
+  variables:
+    - name: allowed
+      expression: >-
+        oldObject.metadata.?annotations[?'kube-chatops.io/actions'].orValue('').split(',').map(a, a.trim())
+    - name: oldAnn
+      expression: "oldObject.spec.template.metadata.?annotations.orValue({})"
+    - name: newAnn
+      expression: "object.spec.template.metadata.?annotations.orValue({})"
+  validations:
+    - expression: "'restart' in variables.allowed"
+      message: "이 Deployment 는 재시작 조치를 허용하지 않았습니다 (어노테이션 kube-chatops.io/actions 에 restart 가 없음)."
+    - expression: >-
+        object.spec.replicas == oldObject.spec.replicas
+        && object.spec.selector == oldObject.spec.selector
+        && object.spec.template.spec == oldObject.spec.template.spec
+        && object.spec.template.metadata.?labels == oldObject.spec.template.metadata.?labels
+        && object.metadata.?labels == oldObject.metadata.?labels
+        && object.metadata.?annotations == oldObject.metadata.?annotations
+      message: "조치 계정은 재시작 표시 말고는 Deployment 를 바꿀 수 없습니다 (이미지·replicas·라벨·어노테이션 변경 거절)."
+    - expression: >-
+        variables.oldAnn.all(k, k in variables.newAnn)
+        && variables.newAnn.all(k, k in ['kubectl.kubernetes.io/restartedAt', 'kube-chatops/restarted-by']
+          || (k in variables.oldAnn && variables.oldAnn[k] == variables.newAnn[k]))
+      message: "파드 템플릿 어노테이션은 재시작 표시(restartedAt, restarted-by)만 바꿀 수 있습니다."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kube-chatops-actions-deployments
+spec:
+  policyName: kube-chatops-actions-deployments
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kube-chatops-actions-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE, DELETE]
+        resources: [pods]
+  matchConditions:
+    - name: n8n-actions-only
+      expression: request.userInfo.username == 'system:serviceaccount:aiops:n8n-actions'
+  validations:
+    - expression: "request.operation != 'UPDATE' || object.spec == oldObject.spec"
+      message: "조치 계정은 파드의 라벨·어노테이션만 바꿀 수 있습니다 (spec 변경 거절)."
+    - expression: >-
+        request.operation != 'DELETE'
+        || oldObject.metadata.?labels[?'security.kube-chatops/quarantine'].orValue('') == 'true'
+      message: "조치 계정은 격리된 파드(security.kube-chatops/quarantine=true)만 지울 수 있습니다."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kube-chatops-actions-pods
+spec:
+  policyName: kube-chatops-actions-pods
+  validationActions: [Deny]
