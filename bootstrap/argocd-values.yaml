@@ -29,7 +29,8 @@ repoServer:
   # 증상: repo-server CrashLoopBackOff → application-controller가 :8081 i/o timeout → sync=Unknown.
   resources:
     requests: { cpu: 100m, memory: 256Mi }
-    limits: { cpu: 500m, memory: 2Gi }
+    # 2Gi 에서도 OOMKilled 가 있었다 (11-25 까지 재시작 16회) → 4Gi. 평소 사용량은 200Mi 안팎이고 렌더할 때만 튄다.
+    limits: { cpu: 500m, memory: 4Gi }
 
 applicationSet:
   resources:
