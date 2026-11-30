@@ -43,6 +43,18 @@ rules:
   - apiGroups: [wgpolicyk8s.io]
     resources: [policyreports]
     verbs: [get, list, watch]
+  # 자동 확장(HPA)과 Gateway API 의 들어오는 경로. 읽기만 한다.
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gateways, httproutes]
+    verbs: [get, list, watch]
+  # Namespace 와 ServiceAccount 는 리소스 자체만 본다. 에이전트는 ServiceAccount 에 적힌 Secret 이름을 버리고,
+  # 걸려 있는 Role/ClusterRole 은 읽지 않는다.
+  - apiGroups: [""]
+    resources: [namespaces, serviceaccounts]
+    verbs: [get, list, watch]
   # 노드의 현재 CPU·메모리 사용량 (metrics-server). 클러스터 화면의 사용률 표시에 쓴다.
   - apiGroups: [metrics.k8s.io]
     resources: [nodes]
