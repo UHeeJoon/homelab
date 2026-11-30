@@ -24,6 +24,11 @@ rules:
   - apiGroups: [events.k8s.io]
     resources: [events]
     verbs: [get, list, watch]
+  # Argo CD Application: 어떤 커밋이 언제 배포됐나 (재연 화면). 에이전트는 소스·리비전·이력·관리 리소스 이름만 보내고
+  # Helm 값과 매개변수는 읽지 않는다 (KUBESCOPE_EXTRA_RESOURCES=applications.argoproj.io).
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
