@@ -1,0 +1,38 @@
+# components/platform/namespaces/kubescope.yaml
+# 테넌트 kubescope 네임스페이스 (배포 저장소: GitHub world-to-code/kube-scope 의 deploy/kubescope)
+# 클러스터의 리소스 변화와 Event 를 모아 시간순으로 보여 주는 도구. 에이전트 + 백엔드 + PostgreSQL.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubescope
+  labels:
+    tenant: kubescope
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: kubescope
+spec:
+  limits:
+    - type: Container
+      defaultRequest: { cpu: 50m, memory: 64Mi }
+      default: { memory: 512Mi }
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: quota
+  namespace: kubescope
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: 2Gi
+    limits.memory: 4Gi
+    persistentvolumeclaims: "2"
+    requests.storage: 10Gi
+    services.loadbalancers: "0"

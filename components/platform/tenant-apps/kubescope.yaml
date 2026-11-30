@@ -1,0 +1,27 @@
+# GitHub world-to-code/kube-scope 의 deploy/kubescope 폴더를 kubescope 네임스페이스에 적용한다.
+# 이 저장소는 release 브랜치가 없어 main 을 읽는다 (CI 가 시험을 통과한 커밋만 main 에 있는 것은 아니다: 초기 단계).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kubescope
+  namespace: cicd
+  labels:
+    layer: tenant
+    source: github
+    tenant: kubescope
+  annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  project: kubescope
+  source:
+    repoURL: https://github.com/world-to-code/kube-scope.git
+    targetRevision: main
+    path: deploy/kubescope
+    directory:
+      exclude: 'README.md'
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kubescope
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ ServerSideApply=true ]
