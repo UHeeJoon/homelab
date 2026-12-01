@@ -11,7 +11,7 @@ prometheus:
                     storageClassName: longhorn-prod
                     resources:
                         requests:
-                            storage: 5Gi
+                            storage: 20Gi
         serviceMonitorSelectorNilUsesHelmValues: false
         serviceMonitorSelector: {}
         serviceMonitorNamespaceSelector: {}
