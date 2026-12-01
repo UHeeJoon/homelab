@@ -17,3 +17,11 @@ metadata: { name: kubescope-pod-logs, namespace: demo }
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kubescope-user-pod-logs }
 subjects:
   - { kind: ServiceAccount, name: u-a0d0e14e-b516-4a2b-81c4-f06ddfb2335b, namespace: kubescope-users }
+---
+# 최고 관리자: demo 의 YAML 보기 (정해 둔 종류를 하나씩만, 목록 없음)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: kubescope-yaml-read, namespace: demo }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kubescope-user-yaml-read }
+subjects:
+  - { kind: ServiceAccount, name: u-a0d0e14e-b516-4a2b-81c4-f06ddfb2335b, namespace: kubescope-users }
