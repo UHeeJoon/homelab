@@ -1,0 +1,29 @@
+# Keycloak 의 DB. helm chart: bitnami/postgresql 16.7.26
+# Keycloak 본체는 공식 이미지로 manifests/ 에 있다 (12-01, 26.3.3 → 26.8.2).
+# 전에는 bitnami/keycloak 25.2.0 차트의 하위 차트였다. 릴리스명이 같아서 StatefulSet·PVC 를 그대로 이어받는다.
+
+global:
+  security:
+    allowInsecureImages: true # 차트의 "bitnami 공식 이미지만 허용" 가드 해제 (아래 bitnamilegacy 쓰려면 필요)
+image:
+  registry: docker.io
+  # 2025-08 Bitnami 카탈로그 변경으로 버전태그가 bitnamilegacy 로 이동
+  repository: bitnamilegacy/postgresql
+architecture: standalone # 단일 인스턴스(복제 없음)
+auth:
+  username: keycloak
+  database: keycloak
+  existingSecret: keycloak-postgresql # DB 비번도 Vault→ESO Secret 에서
+  secretKeys:
+    adminPasswordKey: postgres-password # postgres 슈퍼유저 비번 키
+    userPasswordKey: password # keycloak 앱 유저 비번 키
+primary:
+  persistence:
+    enabled: true
+    storageClass: longhorn-prod
+    size: 8Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: "1",  memory: 512Mi }
+volumePermissions:
+  enabled: false # 루트 권한 initContainer 끔 (PSA restricted 호환)

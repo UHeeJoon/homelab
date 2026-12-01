@@ -1,4 +1,4 @@
-# Keycloak (OIDC IdP) — Helm 차트 + git values 멀티소스 (redis.yaml 과 동일 패턴).
+# Keycloak (OIDC IdP) — 본체는 git 매니페스트(공식 이미지), DB 는 Helm 차트 + git values.
 # ns·ExternalSecret·HTTPRoute 같은 raw 매니페스트는 이 App 이 아니라 각 카테고리에서 적용.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -9,18 +9,22 @@ metadata:
 spec:
   project: platform
   sources:
-    # ① 차트는 bitnami helm repo 에서
+    # ① DB 차트는 bitnami helm repo 에서
     - repoURL: https://charts.bitnami.com/bitnami
-      chart: keycloak
-      targetRevision: 25.2.0
+      chart: postgresql
+      targetRevision: 16.7.26
       helm:
-        releaseName: keycloak # 수동 helm install 과 릴리스명 일치 → ArgoCD 가 그대로 adopt(중복 방지)
+        releaseName: keycloak # 바꾸면 DB 의 StatefulSet·PVC 이름이 달라진다
         valueFiles:
-          - $values/components/platform/keycloak/values.yaml # ②의 git 소스에서 values 참조
+          - $values/components/platform/keycloak/postgresql-values.yaml # ②의 git 소스에서 values 참조
     # ② values 는 이 git repo 에서 (ref: values 로 ①의 $values 가 가리킴)
     - repoURL: https://github.com/UHeeJoon/homelab.git
       targetRevision: release
       ref: values
+    # ③ Keycloak 본체·서비스·감시
+    - repoURL: https://github.com/UHeeJoon/homelab.git
+      targetRevision: release
+      path: components/platform/keycloak/manifests
   destination:
     server: https://kubernetes.default.svc
     namespace: keycloak # ns 는 platform/namespaces 에서 PSA 라벨과 함께 미리 생성

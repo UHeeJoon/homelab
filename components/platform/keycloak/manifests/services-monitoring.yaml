@@ -1,0 +1,103 @@
+# 서비스·지표 수집·로그인 실패 알림. 이름과 라벨은 예전 차트와 같다 (HTTPRoute·대시보드가 쓴다).
+# 알림: 5분에 로그인 실패 20건 초과 (realm 단위). 새 시계열은 increase()=0 이라 처음 나타난 값도 센다. 플랫폼 알림이라 n8n 으로는 가지 않는다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-metrics
+  namespace: "keycloak"
+  labels:
+    app.kubernetes.io/instance: keycloak
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/component: metrics
+    app.kubernetes.io/part-of: keycloak
+  annotations:
+    prometheus.io/port: "9000"
+    prometheus.io/scrape: "true"
+spec:
+  type: ClusterIP
+  ports:
+    - name: tcp-metrics
+      port: 9000
+      protocol: TCP
+      targetPort: management
+  selector:
+    app.kubernetes.io/instance: keycloak
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/component: keycloak
+    app.kubernetes.io/part-of: keycloak
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: "keycloak"
+  labels:
+    app.kubernetes.io/instance: keycloak
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/component: keycloak
+    app.kubernetes.io/part-of: keycloak
+spec:
+  type: ClusterIP
+  sessionAffinity: None
+  ports:
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: http
+  selector:
+    app.kubernetes.io/instance: keycloak
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/component: keycloak
+    app.kubernetes.io/part-of: keycloak
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: keycloak
+  namespace: keycloak
+  labels:
+    app.kubernetes.io/instance: keycloak
+    app.kubernetes.io/name: keycloak
+    release: kube-prometheus
+    app.kubernetes.io/component: keycloak
+    app.kubernetes.io/part-of: keycloak
+spec:
+  groups:
+    - name: keycloak-login
+      rules:
+        - alert: KeycloakLoginFailuresHigh
+          annotations:
+            description: 무차별 대입 의심. 어떤 계정·IP 인지는 keycloak 로그(type=LOGIN_ERROR). realm 의 Brute Force Detection 이 켜져 있으면 계정이 잠긴다.
+            summary: keycloak realm {{ $labels.realm }} 로그인 실패 5분 {{ $value | printf "%.0f" }}건
+          expr: |
+            sum by (namespace, realm) (
+              (increase(keycloak_user_events_total{event="login", error!=""}[5m]) unless (keycloak_user_events_total{event="login", error!=""} unless keycloak_user_events_total{event="login", error!=""} offset 5m))
+              or (keycloak_user_events_total{event="login", error!=""} unless keycloak_user_events_total{event="login", error!=""} offset 5m)
+            ) > 20
+          labels:
+            category: security
+            severity: warning
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: keycloak
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/instance: keycloak
+    app.kubernetes.io/name: keycloak
+    release: kube-prometheus-stack
+    app.kubernetes.io/component: keycloak
+    app.kubernetes.io/part-of: keycloak
+spec:
+  endpoints:
+    - port: tcp-metrics
+      path: "/metrics"
+  namespaceSelector:
+    matchNames:
+      - "keycloak"
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: keycloak
+      app.kubernetes.io/name: keycloak
+      app.kubernetes.io/component: metrics
