@@ -82,8 +82,6 @@ metadata:
   name: demo
   labels:
     tenant: kube-chatops
-    # KubeScope 관리기가 이 네임스페이스에 정해 둔 읽기 역할을 연결할 수 있다 (rbac/kubescope-access-policy.yaml)
-    kubescope.io/user-access: "true"
     pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
