@@ -9,7 +9,7 @@ image:
   repository: bitnamilegacy/keycloak
   pullPolicy: IfNotPresent
 
-replicaCount: 1
+replicaCount: 0 # 26.8 업그레이드 전 백업을 위해 멈춤 (12-01). 예전 서버와 새 서버가 같은 DB 에 동시에 붙으면 안 된다
 # cache 는 기본값 유지. enabled:false 로 두면 cache-stack 충돌로 keycloak.conf 가 깨져 부팅 실패함
 
 production: true # 운영 모드 — 개발용 기본설정·임시 self-signed 비활성. 실DB + hostname 필수
