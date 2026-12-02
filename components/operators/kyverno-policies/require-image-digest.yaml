@@ -1,6 +1,10 @@
 # 이미지 digest 고정 검사 (S-6, 11-27, Audit).
 # 태그(:latest, :1.2)는 같은 이름으로 내용이 바뀔 수 있다. 테넌트 ns 의 파드가 @sha256 으로 고정됐는지 기록한다.
 # 자체 이미지는 CI 가 digest 로 올리므로 통과해야 하고, 외부 이미지(n8n, 차트가 넣는 사이드카 등)가 어디서 걸리는지 보는 용도다.
+# 12-03 확인 (보안 검토 24): 위반 7건 모두 오퍼레이터가 넣는 태그 이미지라 Audit 에 둔다.
+#   CNPG: ghcr.io/cloudnative-pg/postgresql:18.3-system-trixie (aiops-pg, aiops-pg-dump), 부트스트랩 cloudnative-pg:1.29.1
+#   KServe: kserve/storage-initializer:v0.21.0 (mlops 예측 서버의 init)
+#   이것들을 digest 로 고정하거나 예외를 둔 뒤 위반이 0 이 되면 Deny 로 올린다.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

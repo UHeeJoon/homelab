@@ -3,15 +3,17 @@
 # 지금까지 서명 확인은 CI 안에서만 했다 → CI 를 거치지 않고 레지스트리에 올라온 이미지나 매니페스트를 직접 고친 이미지는 그대로 배포됐다.
 # 여기서는 테넌트 ns 에 뜨는 파드의 자체 이미지가 "그 워크플로가 서명한 것" 인지 본다.
 #
-# 단계: Audit(기록만) → 위반 0 이 며칠 이어지면 validationActions 를 [Deny] 로, failurePolicy 를 Fail 로 바꾼다.
+# 단계: Audit(기록만, 11-27) → 12-03 Deny (보안 검토 24, 사용자 승인). 그때 PolicyReport 위반 0, 통과 118.
+#   failurePolicy 는 Ignore 로 둔다 (사용자 결정): Kyverno 가 죽어도 배포 전체가 막히지는 않는다. 그동안은 확인 없이 통과한다.
+#   서명이 없거나 다른 워크플로가 서명한 자체 이미지는 파드 생성이 거절된다.
 # 결과: kubectl get policyreport -A, 지표 kyverno_policy_results
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:
   name: verify-kube-chatops-images
 spec:
-  validationActions: [Audit]
-  failurePolicy: Ignore # Kyverno 가 죽거나 sigstore 에 못 닿아도 배포를 막지 않는다 (Audit 단계)
+  validationActions: [Deny]
+  failurePolicy: Ignore # Kyverno 가 죽거나 웹훅이 시간 초과면 배포를 막지 않는다
   webhookConfiguration:
     timeoutSeconds: 15
   evaluation:
