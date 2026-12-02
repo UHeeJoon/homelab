@@ -50,8 +50,12 @@ rules:
   - apiGroups: [gateway.networking.k8s.io]
     resources: [gatewayclasses, gateways, httproutes, grpcroutes]
     verbs: [get, list, watch]
-  # Namespace 와 ServiceAccount 는 리소스 자체만 본다. 에이전트는 ServiceAccount 에 적힌 Secret 이름을 버리고,
-  # 걸려 있는 Role/ClusterRole 은 읽지 않는다.
+  # RBAC 보기: 누가 어떤 역할을 받았나. 읽기만 한다. KubeScope 는 최고 관리자에게만 보여 주고, 에이전트는 규칙의
+  # resourceNames 가운데 Secret 일 수 있는 이름과 어노테이션(last-applied 등)을 버린다.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, clusterroles, rolebindings, clusterrolebindings]
+    verbs: [get, list, watch]
+  # Namespace 와 ServiceAccount 는 리소스 자체만 본다. 에이전트는 ServiceAccount 에 적힌 Secret 이름을 버린다.
   - apiGroups: [""]
     resources: [namespaces, serviceaccounts, resourcequotas, limitranges]
     verbs: [get, list, watch]
@@ -82,7 +86,7 @@ rules:
     resources: [workflows]
     verbs: [get, list, watch]
   # 전체 종류 화면: 이름과 상태 열만 본다. 커서로 나눠 읽는 list 만 주고 get 과 watch 는 주지 않는다.
-  # 새 종류가 저절로 읽히지 않게 이름을 하나씩 적는다. Secret, Role 계열, External Secrets 는 넣지 않는다.
+  # 새 종류가 저절로 읽히지 않게 이름을 하나씩 적는다. Secret 과 External Secrets 는 넣지 않는다. RBAC 은 위에서 따로 수집한다.
   - apiGroups: [""]
     resources: [podtemplates, replicationcontrollers]
     verbs: [list]
