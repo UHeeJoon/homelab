@@ -3,7 +3,8 @@
 # 그래서 대상 이름을 Role 에 적는 대신(앱이 늘 때마다 고쳐야 한다) 대상이 스스로 선언하게 하고 여기서 강제한다.
 #   네임스페이스: 그 ns 에 n8n-actions 용 RoleBinding 이 있어야 한다 (kube-chatops-deploy 의 */security/rbac.yaml)
 #   Deployment : 어노테이션 kube-chatops.io/actions 에 restart 가 있어야 하고, 재시작 표시 말고는 바꿀 수 없다
-#   파드       : 라벨·어노테이션만 바꿀 수 있고(격리), 격리 라벨이 붙은 파드만 지울 수 있다
+#   파드       : 격리만 할 수 있다 (라벨을 전부 지우고 격리 라벨 하나만, 어노테이션은 격리 기록 3개만 더한다).
+#                격리 라벨이 붙은 파드만 지울 수 있다. 격리 해제, 다른 라벨 붙이기(Service 가로채기)는 거절한다 (12-03, 보안 검토 12).
 # 이 계정의 요청에만 적용된다 (matchConditions). 다른 사용자·컨트롤러는 영향이 없다.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -68,9 +69,36 @@ spec:
   matchConditions:
     - name: n8n-actions-only
       expression: request.userInfo.username == 'system:serviceaccount:aiops:n8n-actions'
+  variables:
+    - name: wasQuarantined
+      expression: "oldObject.metadata.?labels[?'security.kube-chatops/quarantine'].orValue('') == 'true'"
+    - name: newLabels
+      expression: "request.operation == 'UPDATE' ? object.metadata.?labels.orValue({}) : {}"
+    - name: oldAnn
+      expression: "oldObject.metadata.?annotations.orValue({})"
+    - name: newAnn
+      expression: "request.operation == 'UPDATE' ? object.metadata.?annotations.orValue({}) : {}"
+    # 격리할 때만 더하는 기록. 이미 격리된 파드에서는 바꿀 수 없다 (같은 PATCH 를 다시 보내는 재시도는 바뀌는 것이 없어 통과).
+    - name: recordKeys
+      expression: "['security.kube-chatops/original-labels', 'security.kube-chatops/quarantined-at', 'security.kube-chatops/reason']"
   validations:
     - expression: "request.operation != 'UPDATE' || object.spec == oldObject.spec"
-      message: "조치 계정은 파드의 라벨·어노테이션만 바꿀 수 있습니다 (spec 변경 거절)."
+      message: "조치 계정은 파드의 spec 을 바꿀 수 없습니다."
+    - expression: >-
+        request.operation != 'UPDATE'
+        || (object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences
+            && object.metadata.?finalizers == oldObject.metadata.?finalizers)
+      message: "조치 계정은 파드의 소유자·finalizer 를 바꿀 수 없습니다."
+    - expression: >-
+        request.operation != 'UPDATE'
+        || (variables.newLabels.size() == 1 && variables.newLabels[?'security.kube-chatops/quarantine'].orValue('') == 'true')
+      message: "조치 계정은 파드 라벨을 '전부 지우고 격리 라벨(security.kube-chatops/quarantine=true)만 붙이기'로만 바꿀 수 있습니다. 격리 해제와 다른 라벨은 거절합니다."
+    - expression: >-
+        request.operation != 'UPDATE'
+        || (variables.oldAnn.all(k, k in variables.newAnn
+              && (variables.newAnn[k] == variables.oldAnn[k] || (!variables.wasQuarantined && k in variables.recordKeys)))
+            && variables.newAnn.all(k, k in variables.oldAnn || (!variables.wasQuarantined && k in variables.recordKeys)))
+      message: "조치 계정은 격리할 때 격리 기록 어노테이션(original-labels, quarantined-at, reason)만 더할 수 있습니다."
     - expression: >-
         request.operation != 'DELETE'
         || oldObject.metadata.?labels[?'security.kube-chatops/quarantine'].orValue('') == 'true'
