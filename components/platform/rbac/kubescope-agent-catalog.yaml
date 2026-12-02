@@ -1,0 +1,486 @@
+# KubeScope 에이전트의 종류 목록(catalog): 이름과 상태 열만 읽는다. kube-scope 저장소의 'kubescope-agent rbac --exclude reports.kyverno.io' 로 만든다.
+# 새 CRD 를 설치하면 다시 만들어 적용한다. 없으면 그 종류는 화면에 '권한 없음' 으로 나온다.
+# kubescope-agent rbac 로 만들었다. 다시 만들면 새로 설치한 종류도 들어간다.
+# Secret, RBAC, 사용량, Event 와 lease 는 넣지 않는다. 동작은 list 뿐이다.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    kubescope.io/generated-by: kubescope-agent rbac
+  labels:
+    app.kubernetes.io/part-of: kubescope
+  name: kubescope-agent-catalog
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  - endpoints
+  - limitranges
+  - namespaces
+  - nodes
+  - persistentvolumeclaims
+  - persistentvolumes
+  - pods
+  - podtemplates
+  - replicationcontrollers
+  - resourcequotas
+  - serviceaccounts
+  - services
+  verbs:
+  - list
+- apiGroups:
+  - acme.cert-manager.io
+  resources:
+  - challenges
+  - orders
+  verbs:
+  - list
+- apiGroups:
+  - admissionregistration.k8s.io
+  resources:
+  - mutatingwebhookconfigurations
+  - validatingadmissionpolicies
+  - validatingadmissionpolicybindings
+  - validatingwebhookconfigurations
+  verbs:
+  - list
+- apiGroups:
+  - agent.k8s.elastic.co
+  resources:
+  - agents
+  verbs:
+  - list
+- apiGroups:
+  - apiextensions.k8s.io
+  resources:
+  - customresourcedefinitions
+  verbs:
+  - list
+- apiGroups:
+  - apiregistration.k8s.io
+  resources:
+  - apiservices
+  verbs:
+  - list
+- apiGroups:
+  - apm.k8s.elastic.co
+  resources:
+  - apmservers
+  verbs:
+  - list
+- apiGroups:
+  - apps
+  resources:
+  - controllerrevisions
+  - daemonsets
+  - deployments
+  - replicasets
+  - statefulsets
+  verbs:
+  - list
+- apiGroups:
+  - argoproj.io
+  resources:
+  - applications
+  - applicationsets
+  - appprojects
+  - clusterworkflowtemplates
+  - cronworkflows
+  - workflowartifactgctasks
+  - workfloweventbindings
+  - workflows
+  - workflowtaskresults
+  - workflowtasksets
+  - workflowtemplates
+  verbs:
+  - list
+- apiGroups:
+  - autoops.k8s.elastic.co
+  resources:
+  - autoopsagentpolicies
+  verbs:
+  - list
+- apiGroups:
+  - autoscaling
+  resources:
+  - horizontalpodautoscalers
+  verbs:
+  - list
+- apiGroups:
+  - autoscaling.k8s.elastic.co
+  resources:
+  - elasticsearchautoscalers
+  verbs:
+  - list
+- apiGroups:
+  - batch
+  resources:
+  - cronjobs
+  - jobs
+  verbs:
+  - list
+- apiGroups:
+  - beat.k8s.elastic.co
+  resources:
+  - beats
+  verbs:
+  - list
+- apiGroups:
+  - cert-manager.io
+  resources:
+  - certificaterequests
+  - certificates
+  - clusterissuers
+  - issuers
+  verbs:
+  - list
+- apiGroups:
+  - certificates.k8s.io
+  resources:
+  - certificatesigningrequests
+  verbs:
+  - list
+- apiGroups:
+  - cilium.io
+  resources:
+  - ciliumcidrgroups
+  - ciliumclusterwideenvoyconfigs
+  - ciliumclusterwidenetworkpolicies
+  - ciliumendpoints
+  - ciliumenvoyconfigs
+  - ciliumgatewayclassconfigs
+  - ciliumidentities
+  - ciliuml2announcementpolicies
+  - ciliumloadbalancerippools
+  - ciliumnetworkpolicies
+  - ciliumnodeconfigs
+  - ciliumnodes
+  - ciliumpodippools
+  - tracingpolicies
+  - tracingpoliciesnamespaced
+  verbs:
+  - list
+- apiGroups:
+  - core.strimzi.io
+  resources:
+  - strimzipodsets
+  verbs:
+  - list
+- apiGroups:
+  - discovery.k8s.io
+  resources:
+  - endpointslices
+  verbs:
+  - list
+- apiGroups:
+  - elasticsearch.k8s.elastic.co
+  resources:
+  - elasticsearches
+  verbs:
+  - list
+- apiGroups:
+  - enterprisesearch.k8s.elastic.co
+  resources:
+  - enterprisesearches
+  verbs:
+  - list
+- apiGroups:
+  - external-secrets.io
+  resources:
+  - clusterexternalsecrets
+  - clusterpushsecrets
+  - clustersecretstores
+  - externalsecrets
+  - pushsecrets
+  - secretstores
+  verbs:
+  - list
+- apiGroups:
+  - flowcontrol.apiserver.k8s.io
+  resources:
+  - flowschemas
+  - prioritylevelconfigurations
+  verbs:
+  - list
+- apiGroups:
+  - gateway.envoyproxy.io
+  resources:
+  - backends
+  - backendtrafficpolicies
+  - clienttrafficpolicies
+  - envoyextensionpolicies
+  - envoypatchpolicies
+  - envoyproxies
+  - httproutefilters
+  - securitypolicies
+  verbs:
+  - list
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
+  - backendtlspolicies
+  - gatewayclasses
+  - gateways
+  - grpcroutes
+  - httproutes
+  - referencegrants
+  - tcproutes
+  - tlsroutes
+  - udproutes
+  verbs:
+  - list
+- apiGroups:
+  - gateway.networking.x-k8s.io
+  resources:
+  - xbackendtrafficpolicies
+  - xlistenersets
+  - xmeshes
+  verbs:
+  - list
+- apiGroups:
+  - generators.external-secrets.io
+  resources:
+  - acraccesstokens
+  - cloudsmithaccesstokens
+  - clustergenerators
+  - ecrauthorizationtokens
+  - fakes
+  - gcraccesstokens
+  - generatorstates
+  - githubaccesstokens
+  - grafanas
+  - mfas
+  - passwords
+  - quayaccesstokens
+  - sshkeys
+  - stssessiontokens
+  - uuids
+  - vaultdynamicsecrets
+  - webhooks
+  verbs:
+  - list
+- apiGroups:
+  - kafka.strimzi.io
+  resources:
+  - kafkabridges
+  - kafkaconnectors
+  - kafkaconnects
+  - kafkamirrormaker2s
+  - kafkanodepools
+  - kafkarebalances
+  - kafkas
+  - kafkatopics
+  - kafkausers
+  verbs:
+  - list
+- apiGroups:
+  - kibana.k8s.elastic.co
+  resources:
+  - kibanas
+  verbs:
+  - list
+- apiGroups:
+  - kyverno.io
+  resources:
+  - cleanuppolicies
+  - clustercleanuppolicies
+  - clusterpolicies
+  - globalcontextentries
+  - policies
+  - policyexceptions
+  - updaterequests
+  verbs:
+  - list
+- apiGroups:
+  - logstash.k8s.elastic.co
+  resources:
+  - logstashes
+  verbs:
+  - list
+- apiGroups:
+  - longhorn.io
+  resources:
+  - backingimagedatasources
+  - backingimagemanagers
+  - backingimages
+  - backupbackingimages
+  - backups
+  - backuptargets
+  - backupvolumes
+  - engineimages
+  - engines
+  - instancemanagers
+  - nodes
+  - orphans
+  - recurringjobs
+  - replicas
+  - settings
+  - sharemanagers
+  - snapshots
+  - supportbundles
+  - systembackups
+  - systemrestores
+  - volumeattachments
+  - volumes
+  verbs:
+  - list
+- apiGroups:
+  - maps.k8s.elastic.co
+  resources:
+  - elasticmapsservers
+  verbs:
+  - list
+- apiGroups:
+  - minio.min.io
+  resources:
+  - tenants
+  verbs:
+  - list
+- apiGroups:
+  - monitoring.coreos.com
+  resources:
+  - alertmanagerconfigs
+  - alertmanagers
+  - podmonitors
+  - probes
+  - prometheusagents
+  - prometheuses
+  - prometheusrules
+  - scrapeconfigs
+  - servicemonitors
+  - thanosrulers
+  verbs:
+  - list
+- apiGroups:
+  - monitoring.grafana.com
+  resources:
+  - podlogs
+  verbs:
+  - list
+- apiGroups:
+  - networking.k8s.io
+  resources:
+  - ingressclasses
+  - ingresses
+  - ipaddresses
+  - networkpolicies
+  - servicecidrs
+  verbs:
+  - list
+- apiGroups:
+  - node.k8s.io
+  resources:
+  - runtimeclasses
+  verbs:
+  - list
+- apiGroups:
+  - packageregistry.k8s.elastic.co
+  resources:
+  - packageregistries
+  verbs:
+  - list
+- apiGroups:
+  - policies.kyverno.io
+  resources:
+  - deletingpolicies
+  - generatingpolicies
+  - imagevalidatingpolicies
+  - mutatingpolicies
+  - namespaceddeletingpolicies
+  - namespacedgeneratingpolicies
+  - namespacedimagevalidatingpolicies
+  - namespacedmutatingpolicies
+  - namespacedvalidatingpolicies
+  - policyexceptions
+  - validatingpolicies
+  verbs:
+  - list
+- apiGroups:
+  - policy
+  resources:
+  - poddisruptionbudgets
+  verbs:
+  - list
+- apiGroups:
+  - postgresql.cnpg.io
+  resources:
+  - backups
+  - clusterimagecatalogs
+  - clusters
+  - databases
+  - failoverquorums
+  - imagecatalogs
+  - poolers
+  - publications
+  - scheduledbackups
+  - subscriptions
+  verbs:
+  - list
+- apiGroups:
+  - resource.k8s.io
+  resources:
+  - deviceclasses
+  - resourceclaims
+  - resourceclaimtemplates
+  - resourceslices
+  verbs:
+  - list
+- apiGroups:
+  - scheduling.k8s.io
+  resources:
+  - priorityclasses
+  verbs:
+  - list
+- apiGroups:
+  - serving.kserve.io
+  resources:
+  - clusterservingruntimes
+  - clusterstoragecontainers
+  - inferencegraphs
+  - inferenceservices
+  - servingruntimes
+  - trainedmodels
+  verbs:
+  - list
+- apiGroups:
+  - stackconfigpolicy.k8s.elastic.co
+  resources:
+  - stackconfigpolicies
+  verbs:
+  - list
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - csidrivers
+  - csinodes
+  - csistoragecapacities
+  - storageclasses
+  - volumeattachments
+  - volumeattributesclasses
+  verbs:
+  - list
+- apiGroups:
+  - sts.min.io
+  resources:
+  - policybindings
+  verbs:
+  - list
+- apiGroups:
+  - wgpolicyk8s.io
+  resources:
+  - clusterpolicyreports
+  - policyreports
+  verbs:
+  - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubescope-agent-catalog
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubescope-agent-catalog
+subjects:
+  - { kind: ServiceAccount, name: kubescope-agent, namespace: kubescope }
