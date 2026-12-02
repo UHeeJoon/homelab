@@ -24,6 +24,10 @@ spec:
             gateway:
               disableIngressCreation: true
             resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
+          # 모델을 내려받는 init 컨테이너(storage-initializer)를 digest 로 고정한다 (12-03, Kyverno require-image-digest).
+          # 값은 그때 돌던 v0.21.0 의 digest. 차트를 올리면 같이 바꾼다.
+          storage:
+            tag: "v0.21.0@sha256:3a3a6a8053478c8d8d90f96fc5e54c1892c07784102dda70104374d4f89a3672"
   destination:
     server: https://kubernetes.default.svc
     namespace: kserve
