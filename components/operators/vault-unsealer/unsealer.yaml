@@ -1,0 +1,96 @@
+# Vault 자동 unseal (12-03, 보안 검토 30, 사용자 결정: 클러스터 안 스크립트).
+# 재부팅 뒤 Vault 가 sealed 로 뜨면 15초 안에 unseal 키를 넣는다. 그동안 ESO 갱신과 새 ExternalSecret 이 실패하던 것을 없앤다.
+#
+# 알고 쓰는 위험: unseal 키가 클러스터 Secret(security/vault-unseal-keys, etcd)에 있다. 잠긴 데이터 옆에 열쇠를 두는 셈이라
+# 노드 디스크나 etcd 를 통째로 가져간 사람은 Vault 를 열 수 있다. 클라우드 KMS 로 바꾸면 이 위험이 없어진다.
+# 그래서 이 Secret 은 Git 에 두지 않고 사람이 직접 만든다 (langGraph/docs/vault-tenant-split.md). 읽을 수 있는 것은 이 파드뿐이다 (RBAC 없음, 토큰 마운트 없음).
+#
+# sealed 인 vault-0 은 준비 검사에 실패해 Service 에서 빠지므로 headless 의 파드 주소(publishNotReadyAddresses)로 간다.
+# 키 파일은 /keys/<이름> 하나에 하나. 키 공유 수(threshold)만큼 넣는다. 키와 응답은 로그에 쓰지 않는다.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-unsealer
+  namespace: security
+  labels: { app.kubernetes.io/name: vault-unsealer }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: vault-unsealer }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: vault-unsealer }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101 # 키 파일을 이 그룹만 읽게 (0440)
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: unsealer
+          image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: [sh, -c]
+          args:
+            - |
+              set -u
+              V=${VAULT_ADDR}
+              last=
+              note() { [ "$1" = "$last" ] || { echo "$(date -u +%FT%TZ) $1"; last=$1; }; }
+              while true; do
+                s=$(curl -s -m 5 "$V/v1/sys/seal-status" || true)
+                case "$s" in
+                  *'"sealed":true'*)
+                    n=0
+                    for f in /keys/*; do
+                      [ -f "$f" ] || continue
+                      n=$((n+1))
+                      r=$(printf '{"key":"%s"}' "$(tr -d ' \n\r' < "$f")" | curl -s -m 5 -X PUT -H 'Content-Type: application/json' --data-binary @- "$V/v1/sys/unseal" || true)
+                      case "$r" in *'"sealed":false'*) break ;; esac
+                    done
+                    if [ "$n" = 0 ]; then note "sealed, 키 없음 (Secret vault-unseal-keys 를 만들어야 한다)"
+                    else case "$(curl -s -m 5 "$V/v1/sys/seal-status" || true)" in
+                      *'"sealed":false'*) note "unseal 함 (키 $n 개 중 필요한 만큼)" ;;
+                      *) note "unseal 실패 (키 $n 개, 키가 틀렸거나 모자람)" ;;
+                    esac; fi ;;
+                  *'"sealed":false'*) note "unsealed" ;;
+                  *) note "Vault 에 닿지 못함" ;;
+                esac
+                sleep 15
+              done
+          env:
+            - { name: VAULT_ADDR, value: "http://vault-0.vault-internal.security.svc.cluster.local:8200" }
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: keys, mountPath: /keys, readOnly: true }
+      volumes:
+        - name: keys
+          secret:
+            secretName: vault-unseal-keys
+            optional: true # 아직 없으면 파드는 뜨고 "키 없음" 만 남긴다
+            defaultMode: 0440
+---
+# security 는 나감이 DNS·apiserver 만 열려 있다. unsealer → vault 파드(8200) 만 더한다. vault 쪽 들어옴(8200)은 security-netpol 이 이미 연다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vault-unsealer
+  namespace: security
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vault-unsealer }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vault, component: server }
+      ports:
+        - { port: 8200, protocol: TCP }

@@ -19,6 +19,10 @@ spec:
     - repoURL: https://github.com/UHeeJoon/homelab.git
       targetRevision: release
       ref: values
+    # 자동 unseal (12-03, 보안 검토 30). 키 Secret 은 Git 밖에서 사람이 만든다.
+    - repoURL: https://github.com/UHeeJoon/homelab.git
+      targetRevision: release
+      path: components/operators/vault-unsealer
   destination:
     server: https://kubernetes.default.svc
     namespace: security
