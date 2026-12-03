@@ -39,6 +39,8 @@ spec:
               V=${VAULT_ADDR}
               last=
               note() { [ "$1" = "$last" ] || { echo "$(date -u +%FT%TZ) $1"; last=$1; }; }
+              keys() { n=0; for f in /keys/*; do [ -r "$f" ] && [ -s "$f" ] && n=$((n+1)); done; echo $n; }
+              note "시작: 읽을 수 있는 키 파일 $(keys) 개" # 키 내용은 쓰지 않는다
               while true; do
                 s=$(curl -s -m 5 "$V/v1/sys/seal-status" || true)
                 case "$s" in
