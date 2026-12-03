@@ -1,0 +1,59 @@
+# 테넌트 저장소(kube-chatops, kubescope, sapari)를 통해 권한을 넓히는 길을 막는다 (12-03, 보안 검토 1).
+# AppProject 는 클러스터 리소스만 막고(clusterResourceWhitelist: []) 네임스페이스 안의 RBAC 는 막지 않는다. Argo CD 컨트롤러는 `*` 권한이라
+# 쿠버네티스의 권한 상승 방지(escalate/bind 검사)도 통과한다. 그래서 테넌트 저장소에 ClusterRole admin 을 묶는 RoleBinding,
+# ServiceAccount 토큰 Secret, Kyverno 예외를 넣으면 그대로 적용됐다.
+# 여기서는 Argo CD 컨트롤러가 테넌트 네임스페이스에 적용하는 것만 본다 (KubeScope binder·CNPG 같은 다른 계정은 영향 없음).
+#   RoleBinding: Role 만 가리킨다 (ClusterRole 을 묶지 않는다)
+#   Role       : `*`·escalate·bind·impersonate 동사, `*`·roles·rolebindings 리소스를 쓸 수 없다
+#   Secret     : ServiceAccount 토큰 종류는 만들 수 없다 (토큰은 TokenRequest 로)
+#   Kyverno PolicyException: 만들 수 없다
+# 테넌트 네임스페이스가 늘면 아래 목록에 더한다 (argocd-projects 의 테넌트 destinations 와 같게).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: tenant-guard
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: In, values: [aiops, mcp, demo, mlops, kubescope, frontend, backend] }
+    resourceRules:
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [roles, rolebindings]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [secrets]
+      - apiGroups: [kyverno.io, policies.kyverno.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [policyexceptions]
+  matchConditions:
+    - name: argocd-only
+      expression: request.userInfo.username == 'system:serviceaccount:cicd:argocd-application-controller'
+  variables:
+    - name: res
+      expression: request.resource.resource
+  validations:
+    - expression: "variables.res != 'rolebindings' || object.roleRef.kind == 'Role'"
+      message: "테넌트 네임스페이스의 RoleBinding 은 같은 네임스페이스의 Role 만 가리킬 수 있습니다 (ClusterRole 금지)."
+    - expression: >-
+        variables.res != 'roles' || object.?rules.orValue([]).all(r,
+          !r.?verbs.orValue([]).exists(v, v in ['*', 'escalate', 'bind', 'impersonate'])
+          && !r.?resources.orValue([]).exists(x, x == '*' || x.split('/')[0] in ['roles', 'rolebindings']))
+      message: "테넌트 Role 에는 `*`·escalate·bind·impersonate 동사와 `*`·roles·rolebindings 리소스를 줄 수 없습니다."
+    - expression: "variables.res != 'secrets' || object.?type.orValue('') != 'kubernetes.io/service-account-token'"
+      message: "테넌트 네임스페이스에 ServiceAccount 토큰 Secret 을 만들 수 없습니다 (TokenRequest 를 쓰세요)."
+    - expression: "variables.res != 'policyexceptions'"
+      message: "테넌트 저장소로 Kyverno PolicyException 을 만들 수 없습니다 (플랫폼 저장소에서)."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: tenant-guard
+spec:
+  policyName: tenant-guard
+  validationActions: [Deny]
