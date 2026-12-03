@@ -53,6 +53,9 @@ alertmanager:
     # warning·critical 을 Slack 채널에 그대로 올린다 (AI 조사 없음).
     # kube_chatops="true" 알림은 테넌트(demo)의 AlertmanagerConfig 가 n8n → 에이전트 조사로 보내므로 여기서는 뺀다 (중복 방지).
     # 봇 토큰: ExternalSecret alertmanager-slack (components/secrets/monitoring) → 아래 secrets 로 파일 마운트.
+    # ── KubeScope 채널 (12-03) ──
+    # 모든 알림(Watchdog 류 제외)을 KubeScope 에도 보낸다 (continue: true 라 Slack 경로는 그대로). KubeScope 가 채널마다의 라벨 조건으로 나눈다.
+    # 받는 토큰: ExternalSecret kubescope-hook. 클러스터 안 주소라 공개 주소를 거치지 않는다.
     config:
         route:
             receiver: "null"
@@ -63,10 +66,21 @@ alertmanager:
             routes:
                 - receiver: "null"
                   matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+                - receiver: kubescope
+                  continue: true
                 - receiver: slack-platform
                   matchers: ['severity =~ "warning|critical"', 'kube_chatops != "true"']
         receivers:
             - name: "null"
+            - name: kubescope
+              webhook_configs:
+                  - url: http://backend.kubescope.svc:8080/hooks/alertmanager
+                    send_resolved: true
+                    max_alerts: 200
+                    http_config:
+                        authorization:
+                            type: Bearer
+                            credentials_file: /etc/alertmanager/secrets/kubescope-hook/token
             - name: slack-platform
               slack_configs:
                   - api_url: https://slack.com/api/chat.postMessage
@@ -87,7 +101,7 @@ alertmanager:
                         {{ end }}    시작 {{ (.StartsAt.Add 32400000000000).Format "01-02 15:04" }} KST{{ with .Annotations.runbook_url }} · <{{ . }}|대응 문서>{{ end }}
                         {{ end }}
     alertmanagerSpec:
-        secrets: [alertmanager-slack]
+        secrets: [alertmanager-slack, kubescope-hook]
         storage:
             volumeClaimTemplate:
                 spec:
