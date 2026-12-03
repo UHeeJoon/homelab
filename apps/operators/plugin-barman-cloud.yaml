@@ -15,6 +15,9 @@ spec:
     targetRevision: 0.9.0 # 앱 v0.16.0
     helm:
       releaseName: barman-cloud
+      valuesObject:
+        # DB 파드에 들어가는 사이드카. aiops 는 Kyverno 가 digest 고정을 강제한다 (12-03: 태그뿐이라 aiops-pg 파드가 거절됐다).
+        sidecarImage: { tag: "v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0" }
   destination:
     server: https://kubernetes.default.svc
     namespace: cnpg-system
