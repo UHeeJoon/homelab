@@ -80,3 +80,11 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: mlops }
       ports:
         - { port: 9000, protocol: TCP }
+    # aiops-pg (CNPG) 의 Barman 플러그인 → 버킷 aiops-pg-backup (12-03, 보안 검토 29). DB 파드만 고른다.
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: aiops }
+          podSelector:
+            matchLabels: { cnpg.io/cluster: aiops-pg }
+      ports:
+        - { port: 9000, protocol: TCP }

@@ -1,6 +1,7 @@
 # MinIO 버킷·사용자·정책을 선언형으로 맞춘다 (Argo CD sync 때마다 다시 실행, 여러 번 돌아도 결과 같음).
 # - 버킷 mlops: kube-chatops MLOps 데이터(data/), MLflow 아티팩트(mlflow/)
 # - 사용자: Vault secret/kube-chatops/mlops 의 access key, 정책 mlops-rw (버킷 mlops 만 읽고 쓰기)
+# - 버킷 aiops-pg-backup + 사용자(Vault secret/kube-chatops/aiops-pg-backup) + 정책 aiops-pg-backup-rw: aiops-pg 의 Barman 백업 (12-03, 보안 검토 29)
 # 이미지는 테넌트와 같은 MinIO 서버 이미지 (mc 가 들어 있고 노드에 이미 받아져 있다).
 apiVersion: v1
 kind: ConfigMap
@@ -24,6 +25,22 @@ data:
         }
       ]
     }
+  aiops-pg-backup-rw.json: |
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Action": ["s3:GetBucketLocation", "s3:ListBucket", "s3:ListBucketMultipartUploads"],
+          "Resource": ["arn:aws:s3:::aiops-pg-backup"]
+        },
+        {
+          "Effect": "Allow",
+          "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+          "Resource": ["arn:aws:s3:::aiops-pg-backup/*"]
+        }
+      ]
+    }
   provision.sh: |
     set -eu
     . /root-config/config.env
@@ -40,6 +57,21 @@ data:
       *) echo "정책 mlops-rw 가 사용자에 붙지 않았다"; exit 1 ;;
     esac
     echo "완료: 버킷 mlops, 사용자 $MLOPS_ACCESS_KEY, 정책 mlops-rw"
+    # aiops-pg 백업 (사용자 값이 아직 없으면 건너뛴다: Vault 에 넣기 전에 이 Job 이 돌 수 있다)
+    if [ -n "${AIOPS_PG_ACCESS_KEY:-}" ] && [ -n "${AIOPS_PG_SECRET_KEY:-}" ]; then
+      mc mb --ignore-existing local/aiops-pg-backup
+      mc admin policy create local aiops-pg-backup-rw /provision/aiops-pg-backup-rw.json
+      mc admin user add local "$AIOPS_PG_ACCESS_KEY" "$AIOPS_PG_SECRET_KEY" > /dev/null
+      mc admin policy attach local aiops-pg-backup-rw --user "$AIOPS_PG_ACCESS_KEY" > /dev/null 2>&1 || true
+      info=$(mc admin user info local "$AIOPS_PG_ACCESS_KEY" --json)
+      case "$info" in
+        *'"policyName"'*aiops-pg-backup-rw*) ;;
+        *) echo "정책 aiops-pg-backup-rw 가 사용자에 붙지 않았다"; exit 1 ;;
+      esac
+      echo "완료: 버킷 aiops-pg-backup, 사용자 $AIOPS_PG_ACCESS_KEY, 정책 aiops-pg-backup-rw"
+    else
+      echo "건너뜀: aiops-pg-backup-minio-user 가 아직 없다"
+    fi
 ---
 apiVersion: batch/v1
 kind: Job
@@ -70,6 +102,7 @@ spec:
             - { name: HOME, value: /tmp }
           envFrom:
             - secretRef: { name: mlops-minio-user }
+            - secretRef: { name: aiops-pg-backup-minio-user, optional: true }
           resources:
             requests: { cpu: 10m, memory: 32Mi }
             limits: { memory: 128Mi }
