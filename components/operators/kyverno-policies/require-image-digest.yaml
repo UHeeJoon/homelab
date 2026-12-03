@@ -1,16 +1,16 @@
-# 이미지 digest 고정 검사 (S-6, 11-27, Audit).
-# 태그(:latest, :1.2)는 같은 이름으로 내용이 바뀔 수 있다. 테넌트 ns 의 파드가 @sha256 으로 고정됐는지 기록한다.
-# 자체 이미지는 CI 가 digest 로 올리므로 통과해야 하고, 외부 이미지(n8n, 차트가 넣는 사이드카 등)가 어디서 걸리는지 보는 용도다.
-# 12-03 확인 (보안 검토 24): 위반 7건 모두 오퍼레이터가 넣는 태그 이미지라 Audit 에 둔다.
-#   CNPG: ghcr.io/cloudnative-pg/postgresql:18.3-system-trixie (aiops-pg, aiops-pg-dump), 부트스트랩 cloudnative-pg:1.29.1
-#   KServe: kserve/storage-initializer:v0.21.0 (mlops 예측 서버의 init)
-#   이것들을 digest 로 고정하거나 예외를 둔 뒤 위반이 0 이 되면 Deny 로 올린다.
+# 이미지 digest 고정 검사 (S-6, 11-27 Audit → 12-03 Deny).
+# 태그(:latest, :1.2)는 같은 이름으로 내용이 바뀔 수 있다. 테넌트 ns 의 파드가 @sha256 으로 고정됐는지 본다.
+# 12-03 (보안 검토 24, 사용자 승인 "위반 0 이면 Enforce"): 아래를 digest 로 고정해 위반 0 을 확인한 뒤 Deny 로 올렸다.
+#   CNPG 오퍼레이터 1.30.2 (부트스트랩 init), PostgreSQL 18.7 (aiops-pg, aiops-pg-dump),
+#   KServe storage-initializer, Argo Workflows 실행기(argoexec).
+#   새 이미지를 넣을 때는 digest 를 붙인다. 안 붙이면 파드가 만들어지지 않는다.
+#   Kyverno 가 응답하지 않으면 통과시킨다 (failurePolicy Ignore): 정책 엔진 장애로 클러스터가 멈추지 않게.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
   name: require-image-digest
 spec:
-  validationActions: [Audit]
+  validationActions: [Deny]
   failurePolicy: Ignore
   evaluation:
     background:
