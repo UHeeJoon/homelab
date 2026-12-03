@@ -111,3 +111,56 @@ metadata:
 spec:
   policyName: kube-chatops-actions-pods
   validationActions: [Deny]
+---
+# n8n(aiops/n8n-mlops)이 Slack 재학습 버튼으로 만드는 Workflow 를 지금 쓰는 모양으로만 좁힌다 (12-03, 보안 검토 19).
+# RBAC 는 "mlops 에 Workflow 만들기" 까지만 준다. 그대로면 임의 이미지·명령을 argo-workflow 계정(MinIO 자격 증명)으로 돌릴 수 있다.
+# Argo 의 templateReferencing: Strict 는 템플릿 참조만 강제하고, Workflow spec 의 podSpecPatch·templates·serviceAccountName 이
+# 템플릿 값을 덮어쓰는 것은 막지 않는다. 그래서 여기서 spec 을 workflowTemplateRef(anomaly-train) 와 정해진 파라미터로 묶는다.
+# 파라미터는 컨테이너 인자로만 들어가지만(셸 없음) 형식도 본다.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kube-chatops-mlops-workflows
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [argoproj.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [workflows]
+  matchConditions:
+    - name: n8n-mlops-only
+      expression: request.userInfo.username == 'system:serviceaccount:aiops:n8n-mlops'
+  variables:
+    - name: params
+      expression: "object.spec.?arguments.?parameters.orValue([])"
+  validations:
+    - expression: "object.spec.all(k, k in ['workflowTemplateRef', 'arguments'])"
+      message: "재학습 Workflow 는 workflowTemplateRef 와 arguments 만 쓸 수 있습니다."
+    - expression: >-
+        object.spec.?workflowTemplateRef.?name.orValue('') == 'anomaly-train'
+        && object.spec.workflowTemplateRef.all(k, k == 'name')
+      message: "재학습 Workflow 는 WorkflowTemplate anomaly-train 만 참조할 수 있습니다."
+    - expression: "object.spec.?arguments.orValue({}).all(k, k == 'parameters')"
+      message: "arguments 에는 parameters 만 넣을 수 있습니다."
+    - expression: >-
+        variables.params.all(p, p.all(k, k in ['name', 'value'])
+          && ((p.name == 'slack-channel' && string(p.?value.orValue('')).matches('^[A-Z0-9]{0,32}$'))
+           || (p.name == 'slack-thread' && string(p.?value.orValue('')).matches('^([0-9]{1,12}[.][0-9]{1,9})?$'))
+           || (p.name == 'days' && string(p.?value.orValue('')).matches('^[0-9]{1,2}$'))
+           || (p.name == 'min-f1' && string(p.?value.orValue('')).matches('^(0([.][0-9]{1,3})?|1([.]0{1,3})?)$'))))
+      message: "파라미터는 slack-channel, slack-thread, days, min-f1 만, 정해진 형식으로 넘길 수 있습니다."
+    - expression: >-
+        object.metadata.?labels.orValue({}).all(k, k == 'kube-chatops/trigger')
+        && object.metadata.?annotations.orValue({}).all(k, k == 'kube-chatops/requested-by')
+        && !has(object.metadata.ownerReferences) && !has(object.metadata.finalizers)
+      message: "라벨·어노테이션은 kube-chatops/trigger, kube-chatops/requested-by 만 쓸 수 있습니다."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kube-chatops-mlops-workflows
+spec:
+  policyName: kube-chatops-mlops-workflows
+  validationActions: [Deny]

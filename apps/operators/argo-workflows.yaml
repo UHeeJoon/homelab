@@ -22,6 +22,9 @@ spec:
           image: { tag: "v4.1.6@sha256:28432d912a716167709429b28e2755f49416eb4754c35ca3013863fb72717a00" }
         controller:
           workflowNamespaces: [mlops]
+          # WorkflowTemplate 을 참조한 Workflow 만 돌린다 (12-03, 보안 검토 19). n8n 제출과 주간 CronWorkflow 모두 anomaly-train 참조.
+          # 참조한 Workflow 가 spec 으로 템플릿을 덮어쓰는 것은 VAP kube-chatops-mlops-workflows 가 막는다.
+          workflowRestrictions: { templateReferencing: Strict }
           resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
           metricsConfig: { enabled: true }
           serviceMonitor: { enabled: true }
