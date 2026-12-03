@@ -112,3 +112,25 @@ kubeEtcd:
 defaultRules:
     disabled:
         KubeCPUOvercommit: true # 노드 2대라 "한 대가 죽으면 요청량을 못 받는다" 가 구조상 항상 참
+
+# 플랫폼 구성 요소의 알림 (12-03, 보안 검토 30). slack-platform 으로 간다 (severity warning|critical, kube_chatops 없음).
+# Vault 는 재부팅하면 손으로 unseal 해야 하고, 그동안 ESO 갱신과 새 ExternalSecret 이 실패한다. Vault 지표는 수집하지 않으므로
+# (telemetry 를 켜려면 Vault 재시작 = 다시 unseal) 파드 준비 상태로 본다. 준비 검사가 `vault status` 라 sealed 이면 NotReady 다.
+additionalPrometheusRulesMap:
+  vault:
+    groups:
+      - name: vault
+        rules:
+          - alert: VaultSealedOrDown
+            expr: max by (namespace, pod) (kube_pod_status_ready{namespace="security", pod="vault-0", condition="true"}) == 0
+            for: 5m
+            labels: { severity: critical }
+            annotations:
+              summary: "Vault 가 5분째 준비되지 않음 (sealed 이거나 내려감). 비밀 갱신과 새 ExternalSecret 이 실패한다"
+              description: "kubectl -n security exec vault-0 -- vault status 로 Sealed 를 보고, sealed 이면 README 의 unseal 절차를 따른다."
+          - alert: VaultAbsent
+            expr: absent(kube_pod_status_ready{namespace="security", pod="vault-0"})
+            for: 10m
+            labels: { severity: critical, namespace: security }
+            annotations:
+              summary: "Vault 파드(security/vault-0)가 10분째 없음"
