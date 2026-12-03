@@ -7,6 +7,8 @@ metadata:
 spec:
   instances: 2
   primaryUpdateStrategy: unsupervised
+  # 이미지를 Git 에 적는다 (12-03). 전에는 비워 둬 웹훅이 그때 기본값(18.3)을 채웠다. 18.7 은 18.3 의 CVE 를 고친 판.
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:bd21f0fc02b23e32e05f17102d6facd6c55c5fcde38687b2c1ccbeebd306788f
 
   # primary/replica 양쪽 노드 분산
   affinity:

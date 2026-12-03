@@ -11,9 +11,14 @@ spec:
   source:
     repoURL: https://cloudnative-pg.github.io/charts
     chart: cloudnative-pg
-    targetRevision: 0.28.2
+    targetRevision: 0.29.2 # 오퍼레이터 1.30.2 (12-03). 올리면 모든 PostgreSQL 클러스터가 롤링 재시작한다
     helm:
       releaseName: cnpg # 수동 설치 release 이름과 일치 → 기존 오퍼레이터 adopt(롤아웃 방지)
+      valuesObject:
+        # digest 고정 (Kyverno require-image-digest). 이 이름이 DB 파드의 bootstrap-controller init 이미지가 된다.
+        # 차트를 올리면 태그와 digest 를 같이 바꾼다.
+        image:
+          tag: "1.30.2@sha256:f96f6be3d81ec93819b443c665c575c609342fca840df90d4d87dae314a5b913"
   destination:
     server: https://kubernetes.default.svc
     namespace: cnpg-system
