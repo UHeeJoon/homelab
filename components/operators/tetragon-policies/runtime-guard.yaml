@@ -1,0 +1,176 @@
+# 런타임 보호 (12-04): 네임스페이스가 아니라 **파드 라벨**로 대상을 고른다. 어느 네임스페이스든 파드 템플릿에 라벨을 붙이면 적용된다.
+#   kube-chatops.io/runtime-guard: enforce   차단(아래 *-block) + 기록(아래 *-audit)
+#   kube-chatops.io/runtime-guard: audit     기록만. 새 워크로드는 audit 로 며칠 본 뒤 enforce 로 올린다
+# 라벨은 Deployment 의 spec.template.metadata.labels 에 둔다 (돌고 있는 파드의 라벨만 바꿨을 때의 동작은 Tetragon 문서에 없다).
+# 라벨이 붙은 파드는 실행 기록(process_exec)도 Loki 로 나간다 (apps/operators/tetragon.yaml exportAllowList) → 정책 제안 학습의 재료.
+# 걸리면 tetragon_policy_events_total{policy=...} 이 오르고 tetragon-alerts.yaml 의 RuntimeGuard* 알림이 간다.
+# 셸은 막지 않는다 (KubeScope 터미널이 쓴다). 설계: langGraph docs/tetragon-policy-learning-design.md
+#
+# 1) runtime-guard-recon-block: 내려받기·정찰·원격 접속 도구 실행 → 그 프로세스 종료.
+#    busybox 이미지는 /usr/bin/wget 이 busybox 링크라 실제 실행 파일 훅에 안 걸린다 → 시스템 호출에 넘긴 경로로도 본다.
+#    프로브·시작 스크립트가 curl·wget 을 쓰는 워크로드는 enforce 를 붙이기 전에 audit 기록으로 확인한다.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: runtime-guard-recon-block
+spec:
+  podSelector:
+    matchLabels: { kube-chatops.io/runtime-guard: enforce }
+  kprobes:
+    - call: security_bprm_creds_for_exec
+      syscall: false
+      args:
+        - { index: 0, type: linux_binprm }
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/curl, /wget, /nc, /ncat, /netcat, /socat]
+          matchActions:
+            - action: Sigkill
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/nmap, /ssh, /scp, /sftp, /telnet, /ftp]
+          matchActions:
+            - action: Sigkill
+    - call: sys_execve
+      syscall: true
+      args:
+        - { index: 0, type: string }
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/curl, /wget, /nc, /ncat, /netcat, /socat]
+          matchActions:
+            - action: Sigkill
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/nmap, /ssh, /scp, /sftp, /telnet, /ftp]
+          matchActions:
+            - action: Sigkill
+---
+# 2) runtime-guard-pkg-block: 돌고 있는 컨테이너에 패키지를 까는 실행 → 그 프로세스 종료. 이미지는 빌드 때 정해진다.
+#    pip·npm 은 스크립트라 실제 실행 파일은 python·node 다 → 시스템 호출에 넘긴 경로로도 본다.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: runtime-guard-pkg-block
+spec:
+  podSelector:
+    matchLabels: { kube-chatops.io/runtime-guard: enforce }
+  kprobes:
+    - call: security_bprm_creds_for_exec
+      syscall: false
+      args:
+        - { index: 0, type: linux_binprm }
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/apt, /apt-get, /dpkg, /apk, /pip, /pip3, /npm, /yum, /dnf]
+          matchActions:
+            - action: Sigkill
+    - call: sys_execve
+      syscall: true
+      args:
+        - { index: 0, type: string }
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/apt, /apt-get, /dpkg, /apk, /pip, /pip3, /npm, /yum, /dnf]
+          matchActions:
+            - action: Sigkill
+---
+# 3) runtime-guard-delete-audit: 시스템·앱 경로에서 파일·폴더 지우기. **지금은 기록만** (rm -rf / 가 실행 기록으로만 남았다).
+#    라벨 붙은 워크로드에서 평소 지우기가 0건인지 본 뒤 Override(EPERM)+Sigkill 정책(runtime-guard-delete-block)을 따로 더한다.
+#    인자 0 은 지워지는 것의 부모 폴더(마운트까지 따라간 전체 경로), 인자 1 은 지워지는 이름(그 파일시스템 안의 경로).
+#    볼륨(emptyDir 등)에 얹힌 경로는 인자 1 이 볼륨 기준으로 나오므로 조건은 인자 0 으로 건다. 그래서 값 끝에 / 를 붙이지 않는다 (/etc 자체가 부모).
+#    rm -rf / 한 번에 수천 건이 나오므로 1분에 한 번만 내보낸다.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: runtime-guard-delete-audit
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: kube-chatops.io/runtime-guard, operator: In, values: [enforce, audit] }
+  kprobes:
+    - call: security_path_unlink
+      syscall: false
+      args:
+        - { index: 0, type: path }
+        - { index: 1, type: dentry }
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc, /usr, /app, /var/www, /opt, /boot]
+          matchActions:
+            - action: Post
+              rateLimit: "1m"
+    - call: security_path_rmdir
+      syscall: false
+      args:
+        - { index: 0, type: path }
+        - { index: 1, type: dentry }
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc, /usr, /app, /var/www, /opt, /boot]
+          matchActions:
+            - action: Post
+              rateLimit: "1m"
+---
+# 4) runtime-guard-tools-audit: audit 라벨 워크로드에서 1)·2) 의 도구 실행을 기록만 한다 (enforce 로 올려도 되는지 보는 자료).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: runtime-guard-tools-audit
+spec:
+  podSelector:
+    matchLabels: { kube-chatops.io/runtime-guard: audit }
+  kprobes:
+    - call: sys_execve
+      syscall: true
+      args:
+        - { index: 0, type: string }
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/curl, /wget, /nc, /ncat, /netcat, /socat]
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/nmap, /ssh, /scp, /sftp, /telnet, /ftp]
+        - matchArgs:
+            - index: 0
+              operator: Postfix
+              values: [/apt, /apt-get, /dpkg, /apk, /pip, /pip3, /npm, /yum, /dnf]
+---
+# 5) runtime-guard-mount-audit: mount, 커널 모듈 올리기 시도 기록. capability 를 버린 파드에서는 어차피 실패하지만 시도 자체가 신호다.
+#    컨테이너가 뜰 때 런타임(runc)이 하는 mount 도 그 파드 것으로 잡힐 수 있다 (실행 파일이 /proc/self/fd/N 이나 runc 인 것은 평소 것).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: runtime-guard-mount-audit
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: kube-chatops.io/runtime-guard, operator: In, values: [enforce, audit] }
+  kprobes:
+    - call: sys_mount
+      syscall: true
+      selectors:
+        - matchActions:
+            - action: Post
+              rateLimit: "1m"
+    - call: sys_init_module
+      syscall: true
+    - call: sys_finit_module
+      syscall: true

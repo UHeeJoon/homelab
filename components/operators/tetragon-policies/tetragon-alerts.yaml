@@ -57,3 +57,19 @@ spec:
           annotations:
             summary: "Tetragon {{ $labels.pod }} 메모리가 limit 의 {{ $value | humanizePercentage }}"
             description: "OOM 재시작 전에 apps/operators/tetragon.yaml 의 limit 을 올린다."
+    # 런타임 보호(runtime-guard.yaml)에 걸린 실행. 네임스페이스를 가리지 않는다: 라벨(kube-chatops.io/runtime-guard)이 붙은 파드면 어디든.
+    # kube_chatops 레이블이 없으므로 Slack(slack-platform)과 KubeScope 채널로 간다. 그 프로세스만 죽이고 보고한다, 격리는 하지 않는다 (사용자 결정 12-04).
+    # Tetragon 은 파드의 첫 차단 때 카운터를 1 로 새로 만든다 → increase() 만 쓰면 첫 번째를 놓쳐서 "5분 전에는 없던 카운터" 도 같이 본다.
+    - name: runtime-guard
+      rules:
+        - alert: RuntimeGuardBlocked
+          expr: |
+            sum by (namespace, pod, policy, binary) (
+              increase(tetragon_policy_events_total{namespace!="", policy=~"runtime-guard-.+-block"}[5m]) > 0
+              or (tetragon_policy_events_total{namespace!="", policy=~"runtime-guard-.+-block"}
+                  unless tetragon_policy_events_total{namespace!="", policy=~"runtime-guard-.+-block"} offset 5m)
+            )
+          labels: { severity: warning, category: security }
+          annotations:
+            summary: '{{ $labels.namespace }}/{{ $labels.pod }} 에서 {{ $labels.policy }} 규칙에 걸린 실행({{ reReplaceAll ".*/" "" $labels.binary }})을 막았습니다 (5분간 약 {{ $value | printf "%.0f" }}회)'
+            description: "Tetragon Sigkill: 그 프로세스만 종료, 파드는 그대로. 내려받기·정찰 도구나 패키지 설치 실행이다. 누가 왜 실행했는지 KubeScope 재연이나 Loki 의 Tetragon 기록으로 본다."

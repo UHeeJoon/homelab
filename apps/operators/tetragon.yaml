@@ -27,11 +27,13 @@ spec:
           # BPF LSM 훅(lsmhooks)은 Tetragon 1.8 의 프로그램이 이 커널 검증기 한도를 넘어 로드되지 않는다 (11-27 확인).
           extraArgs:
             disable-kprobe-multi: "true"
-          # Loki 로 보내는 양을 줄인다: 정책에 걸린 이벤트는 전부, 실행 기록은 demo 만 (조사 근거용).
+          # Loki 로 보내는 양을 줄인다: 정책에 걸린 이벤트는 전부, 실행 기록은 demo 와 런타임 보호 라벨
+          # (kube-chatops.io/runtime-guard, 값은 무엇이든)이 붙은 파드만 (조사 근거, 정책 제안 학습의 재료).
           # 기본값은 모든 ns 의 모든 실행·종료를 내보내 로그가 크게 는다.
           exportAllowList: |-
             {"event_set":["PROCESS_KPROBE","PROCESS_TRACEPOINT","PROCESS_LSM","PROCESS_UPROBE"]}
             {"event_set":["PROCESS_EXEC"],"namespace":["demo"]}
+            {"event_set":["PROCESS_EXEC"],"labels":["kube-chatops.io/runtime-guard"]}
           # 정책에 걸린 이벤트는 kube-system·cilium 파드 것도 Loki 로 보낸다 (차트 기본값은 둘 다 버린다).
           # 감사 정책을 클러스터 전체로 넓히면서 열었다 (11-27). 노드 프로세스(namespace 빈 값)는 계속 버린다: 지표로는 보인다.
           exportDenyList: |-
