@@ -1,4 +1,4 @@
-# apps/operators/tetragon-policies.yaml — [매니페스트형 leaf] 클러스터 전체 TracingPolicy (기록만, 차단 없음)
+# apps/operators/tetragon-policies.yaml — [매니페스트형 leaf] 클러스터 전체 TracingPolicy (*-audit 는 기록만. runtime-guard-*-block 은 라벨 kube-chatops.io/runtime-guard: enforce 를 붙인 파드에서만 종료)
 # CRD 는 tetragon 오퍼레이터가 만든다 → 처음 sync 때 CRD 가 없으면 재시도로 따라온다.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

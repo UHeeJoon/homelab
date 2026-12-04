@@ -1,5 +1,5 @@
 # apps/operators/vault.yaml — [Helm형 leaf] 차트=helm repo, values=git(멀티소스)
-# HashiCorp Vault (standalone, file storage). Injector 는 vault-injection=enabled ns 만 opt-in. ⚠️ unseal 은 수동
+# HashiCorp Vault (standalone, file storage). Injector 는 vault-injection=enabled ns 만 opt-in. unseal 은 vault-unsealer 가 자동으로 (components/operators/vault-unsealer, 12-03). 수동 절차는 예비
 # values 한 줄만 고쳐 push 해도 ref:values 소스가 새 커밋으로 추적 → 자동 재렌더·sync.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
