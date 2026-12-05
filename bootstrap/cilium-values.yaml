@@ -96,9 +96,11 @@ hubble:
               - source.namespace
               - source.pod_name
               - source.workloads
+              - source.identity # 1 host · 2 world · 6 remote-node … (파드가 아닌 상대를 가른다)
               - destination.namespace
               - destination.pod_name
               - destination.workloads
+              - destination.identity
               - destination_names
               - l7.type
               - l7.http.method
