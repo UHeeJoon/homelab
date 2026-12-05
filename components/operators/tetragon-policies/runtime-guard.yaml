@@ -4,7 +4,7 @@
 # 라벨은 Deployment 의 spec.template.metadata.labels 에 둔다 (돌고 있는 파드의 라벨만 바꿨을 때의 동작은 Tetragon 문서에 없다).
 # 라벨이 붙은 파드는 실행 기록(process_exec)도 Loki 로 나간다 (apps/operators/tetragon.yaml exportAllowList) → 정책 제안 학습의 재료.
 # 걸리면 tetragon_policy_events_total{policy=...} 이 오르고 tetragon-alerts.yaml 의 RuntimeGuard* 알림이 간다.
-# 셸은 막지 않는다 (KubeScope 터미널이 쓴다). 설계: langGraph docs/tetragon-policy-learning-design.md
+# 셸은 막지 않는다 (KubeScope 터미널이 쓴다). 설계: langGraph docs/tetragon-policy-learning-design.md, runtime-anomaly-judgement-design.md (6번 시그널 기록)
 #
 # 1) runtime-guard-recon-block: 내려받기·정찰·원격 접속 도구 실행 → 그 프로세스 종료.
 #    busybox 이미지는 /usr/bin/wget 이 busybox 링크라 실제 실행 파일 훅에 안 걸린다 → 시스템 호출에 넘긴 경로로도 본다.
@@ -174,3 +174,31 @@ spec:
       syscall: true
     - call: sys_finit_module
       syscall: true
+---
+# 6) runtime-guard-signal-audit (12-05): 다른 프로세스에 시그널 보내기(kill, pkill, 셸 내장 kill) 기록만.
+#    셸 내장 kill 은 새 프로그램 실행이 아니라 실행 기록(process_exec)에 안 남았다 → kill 시스템 호출을 본다.
+#    0 번(살아 있나 확인)은 빼고 종료·중지 시그널만: HUP(1) INT(2) QUIT(3) KILL(9) TERM(15) STOP(19).
+#    앱이 스스로 자식에게 보내는 것(종료할 때 워커 정리 등)도 잡히므로 1분에 한 번만 내보낸다. 판단은 KubeScope·runtime-judge 가 한다.
+#    설계: langGraph docs/runtime-anomaly-judgement-design.md 3-2 ②
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: runtime-guard-signal-audit
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: kube-chatops.io/runtime-guard, operator: In, values: [enforce, audit] }
+  kprobes:
+    - call: sys_kill
+      syscall: true
+      args:
+        - { index: 0, type: int } # 받는 pid (음수면 프로세스 그룹)
+        - { index: 1, type: int } # 시그널
+      selectors:
+        - matchArgs:
+            - index: 1
+              operator: Equal
+              values: ["1", "2", "3", "9", "15", "19"]
+          matchActions:
+            - action: Post
+              rateLimit: "1m"
