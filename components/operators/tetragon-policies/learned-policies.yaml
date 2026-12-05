@@ -14,26 +14,44 @@ spec:
       args:
         - { index: 0, type: path } # 지워지는 것의 부모 폴더 (전체 경로)
         - { index: 1, type: dentry }
+      # 부모 폴더가 그 경로 자체(Equal)이거나 그 아래(끝에 / 를 붙인 Prefix). "/app" 하나로 Prefix 를 걸면 /apple·/app-data 도 걸린다.
       selectors:
         - matchArgs:
             - index: 0
-              operator: Prefix
+              operator: Equal
               values: [/etc, /usr, /app, /var/www, /opt, /boot]
           matchActions:
             - action: Override
               argError: -1 # EPERM: 지우기 실패
+            - action: Sigkill
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc/, /usr/, /app/, /var/www/, /opt/, /boot/]
+          matchActions:
+            - action: Override
+              argError: -1
             - action: Sigkill
     - call: security_path_rmdir
       syscall: false
       args:
         - { index: 0, type: path } # 지워지는 것의 부모 폴더 (전체 경로)
         - { index: 1, type: dentry }
+      # 부모 폴더가 그 경로 자체(Equal)이거나 그 아래(끝에 / 를 붙인 Prefix). "/app" 하나로 Prefix 를 걸면 /apple·/app-data 도 걸린다.
       selectors:
         - matchArgs:
             - index: 0
-              operator: Prefix
+              operator: Equal
               values: [/etc, /usr, /app, /var/www, /opt, /boot]
           matchActions:
             - action: Override
               argError: -1 # EPERM: 지우기 실패
+            - action: Sigkill
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc/, /usr/, /app/, /var/www/, /opt/, /boot/]
+          matchActions:
+            - action: Override
+              argError: -1
             - action: Sigkill
