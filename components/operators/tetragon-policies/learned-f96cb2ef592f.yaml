@@ -1,5 +1,5 @@
-# 정책 제안 학습이 낸 제안 중 사람이 승인한 것 (n8n WF-06 이 PR 로 덧붙인다). 손으로 쓴 정책은 runtime-guard.yaml 에 둔다.
-# 되돌리기: 해당 문서(--- 사이)를 지우는 PR.
+# 정책 제안 학습이 낸 제안 가운데 사람이 승인한 것 (n8n WF-06 이 제안마다 파일 하나로 올린다). 손으로 쓴 정책은 runtime-guard.yaml 에 둔다.
+# 되돌리기: 이 파일을 지우는 PR.
 # 학습 제안 f96cb2ef592f (지우기 차단, Slack 승인 U0B330BGTJA, 2026. 12. 6. 4시 16분 50초). 값: /etc/ /usr/ /app/ /var/www/ /opt/ /boot/
 apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
