@@ -194,11 +194,19 @@ spec:
       args:
         - { index: 0, type: int } # 받는 pid (음수면 프로세스 그룹)
         - { index: 1, type: int } # 시그널
+      # Equal 은 값 4개까지라 둘로 나눈다 (12-05 첫 배포가 load_error)
       selectors:
         - matchArgs:
             - index: 1
               operator: Equal
-              values: ["1", "2", "3", "9", "15", "19"]
+              values: ["9", "15", "19", "1"]
+          matchActions:
+            - action: Post
+              rateLimit: "1m"
+        - matchArgs:
+            - index: 1
+              operator: Equal
+              values: ["2", "3"]
           matchActions:
             - action: Post
               rateLimit: "1m"
