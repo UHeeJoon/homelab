@@ -70,6 +70,54 @@ hubble:
       - icmp
       - flows-to-world:sourceContext=namespace;destinationContext=dns|ip;port;any-drop
       - httpV2:exemplars=true;labelsContext=source_namespace,source_workload,destination_namespace,destination_workload,traffic_direction
+  # 흐름 내보내기 (12-06): Relay 는 노드마다 최근 흐름만 메모리에 둬(4095개, 이 클러스터에선 몇 초) 지난 사건을 못 본다.
+  # 동적 내보내기를 stdout 으로 → cilium-agent 로그 → Alloy → Loki ({namespace="kube-system", container="cilium-agent"}).
+  # KubeScope 가 격리된 파드의 지난 흐름을 여기서 읽는다 (HUBBLE_LOKI_SELECTOR).
+  # 양 (12-06 측정 초당 850건, 대부분 패킷 추적): 연결마다 한 번 나오는 정책 판정(5)·막힘(1)·L7(129) 만,
+  # 기반 시설끼리의 흐름은 빼고, 상대·포트·판정·정책별 1분 집계 (집계 줄에는 시각이 없어 Loki 의 기록 시각을 쓴다).
+  # 동적 설정은 ConfigMap cilium-flowlog-config 만 고치면 agent 재시작 없이 바뀐다 (처음 켤 때만 재시작).
+  export:
+    dynamic:
+      enabled: true
+      config:
+        content:
+          - name: kubescope
+            filePath: stdout
+            fieldMask: []
+            fieldAggregate:
+              - verdict
+              - drop_reason_desc
+              - traffic_direction
+              - is_reply
+              - IP.source
+              - IP.destination
+              - l4.TCP.destination_port
+              - l4.UDP.destination_port
+              - source.namespace
+              - source.pod_name
+              - source.workloads
+              - destination.namespace
+              - destination.pod_name
+              - destination.workloads
+              - destination_names
+              - l7.type
+              - l7.http.method
+              - l7.http.url
+              - l7.http.code
+              - l7.dns.query
+              - egress_denied_by
+              - ingress_denied_by
+            aggregationInterval: "60s"
+            includeFilters:
+              - event_type: [{ type: 5 }]   # PolicyVerdict: 새 연결마다 한 번
+              - event_type: [{ type: 1 }]   # Drop
+              - event_type: [{ type: 129 }] # L7 (HTTP·DNS)
+            excludeFilters:
+              - source_pod: ["longhorn-system/", "storage/", "kube-system/", "monitoring/"]
+                destination_pod: ["longhorn-system/", "storage/", "kube-system/", "monitoring/"]
+            fileMaxSizeMb: 10
+            fileMaxBackups: 5
+            fileCompress: false
   relay:
     enabled: true
     resources:
