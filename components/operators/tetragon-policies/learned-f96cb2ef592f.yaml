@@ -1,0 +1,57 @@
+# 정책 제안 학습이 낸 제안 가운데 사람이 승인한 것 (n8n WF-06 이 제안마다 파일 하나로 올린다). 손으로 쓴 정책은 runtime-guard.yaml 에 둔다.
+# 되돌리기: 이 파일을 지우는 PR.
+# 학습 제안 f96cb2ef592f (지우기 차단, Slack 승인 U0B330BGTJA, 2026. 12. 6. 4시 16분 50초). 값: /etc/ /usr/ /app/ /var/www/ /opt/ /boot/
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: runtime-guard-learned-f96cb2ef592f-block
+spec:
+  podSelector:
+    matchLabels: { kube-chatops.io/runtime-guard: enforce }
+  kprobes:
+    - call: security_path_unlink
+      syscall: false
+      args:
+        - { index: 0, type: path } # 지워지는 것의 부모 폴더 (전체 경로)
+        - { index: 1, type: dentry }
+      # 부모 폴더가 그 경로 자체(Equal)이거나 그 아래(끝에 / 를 붙인 Prefix). "/app" 하나로 Prefix 를 걸면 /apple·/app-data 도 걸린다.
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Equal
+              values: [/etc, /usr, /app, /var/www, /opt, /boot]
+          matchActions:
+            - action: Override
+              argError: -1 # EPERM: 지우기 실패
+            - action: Sigkill
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc/, /usr/, /app/, /var/www/, /opt/, /boot/]
+          matchActions:
+            - action: Override
+              argError: -1
+            - action: Sigkill
+    - call: security_path_rmdir
+      syscall: false
+      args:
+        - { index: 0, type: path } # 지워지는 것의 부모 폴더 (전체 경로)
+        - { index: 1, type: dentry }
+      # 부모 폴더가 그 경로 자체(Equal)이거나 그 아래(끝에 / 를 붙인 Prefix). "/app" 하나로 Prefix 를 걸면 /apple·/app-data 도 걸린다.
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Equal
+              values: [/etc, /usr, /app, /var/www, /opt, /boot]
+          matchActions:
+            - action: Override
+              argError: -1 # EPERM: 지우기 실패
+            - action: Sigkill
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc/, /usr/, /app/, /var/www/, /opt/, /boot/]
+          matchActions:
+            - action: Override
+              argError: -1
+            - action: Sigkill
