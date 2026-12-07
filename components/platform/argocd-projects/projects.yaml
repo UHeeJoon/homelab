@@ -106,7 +106,7 @@ spec:
     - { group: "", kind: ResourceQuota }
     - { group: "", kind: LimitRange }
 ---
-# [테넌트] kubescope — 소스는 GitHub world-to-code/kube-scope 만, 배포는 kubescope 네임스페이스만
+# [테넌트] kubescope — 소스는 GitHub world-to-code/kube-scope 의 차트와 이 저장소의 values, 배포는 kubescope 네임스페이스만
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -117,6 +117,7 @@ spec:
   description: "[tenant] kubescope 클러스터 변화 탐색기 (GitHub world-to-code/kube-scope)"
   sourceRepos:
     - https://github.com/world-to-code/kube-scope.git
+    - https://github.com/UHeeJoon/homelab.git # values (components/platform/kubescope/values.yaml)
   destinations:
     - { server: https://kubernetes.default.svc, namespace: kubescope }
   clusterResourceWhitelist: [] # Namespace, CRD, ClusterRole 등은 플랫폼만 만든다

@@ -1,5 +1,7 @@
-# GitHub world-to-code/kube-scope 의 deploy/kubescope 폴더(kustomize 덧씌우기)를 kubescope 네임스페이스에 적용한다.
-# 이 저장소는 release 브랜치가 없어 main 을 읽는다 (CI 가 시험을 통과한 커밋만 main 에 있는 것은 아니다: 초기 단계).
+# KubeScope: GitHub world-to-code/kube-scope 의 Helm 차트(charts/kubescope, main)를 이 저장소의 values 로 kubescope 네임스페이스에 깐다.
+# 차트 = 공개 설치 경로와 같다. 이 클러스터의 값(주소, 게이트웨이, 연동, External Secrets, 알림 규칙)은 components/platform/kubescope/values.yaml.
+# 이미지 태그는 차트의 zz-image-tags.yaml (kube-scope 저장소의 배포 커밋)이 정한다.
+# kube-scope 저장소는 release 브랜치가 없어 main 을 읽는다 (초기 단계).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -13,10 +15,17 @@ metadata:
     argocd.argoproj.io/compare-options: ServerSideDiff=true
 spec:
   project: kubescope
-  source:
-    repoURL: https://github.com/world-to-code/kube-scope.git
-    targetRevision: main
-    path: deploy/kubescope # kustomization.yaml 이 있으면 Argo CD 가 kustomize 로 만든다
+  sources:
+    - repoURL: https://github.com/world-to-code/kube-scope.git
+      targetRevision: main
+      path: charts/kubescope
+      helm:
+        releaseName: kubescope
+        valueFiles:
+          - $values/components/platform/kubescope/values.yaml
+    - repoURL: https://github.com/UHeeJoon/homelab.git
+      targetRevision: release
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: kubescope

@@ -1,0 +1,207 @@
+# components/platform/kubescope/values.yaml — KubeScope 를 이 클러스터에 까는 값 (차트: world-to-code/kube-scope 의 charts/kubescope, 앱: tenant-apps/kubescope.yaml).
+# 차트에 없는 이 클러스터의 것(비밀값을 만드는 External Secrets, 알림 규칙)은 extraObjects 에 둔다.
+publicUrl: https://scope.ascode.click
+# 클러스터 범위의 것(ClusterRole, admission 정책, kubescope-users)은 components/platform/rbac 가 적용한다
+clusterResources: false
+# cloudflared 를 거쳐 들어온다
+clientIpHeader: CF-Connecting-IP
+# 비밀값은 External Secrets 의 Password 생성기로 만든다 (아래 extraObjects)
+secrets: { generate: false }
+networkPolicy: cilium
+expose: gateway
+gateway:
+  parentRefs:
+    - { name: admin-gateway, namespace: ingress }
+prometheus:
+  serviceMonitors: true
+  url: http://kube-prometheus-kube-prome-prometheus.monitoring.svc:9090
+loki:
+  url: http://loki.monitoring.svc:3100
+integrations:
+  tetragon: { enabled: true }
+  runtimeJudge:
+    lokiSelector: '{namespace="mlops", container="judge"}' # kube-chatops runtime-judge
+  hubble:
+    enabled: true
+    # Cilium 동적 내보내기(stdout, 1분 집계)를 Alloy 가 모은 cilium-agent 로그 (bootstrap/cilium-values.yaml)
+    lokiSelector: '{namespace="kube-system", container="cilium-agent"}'
+# kube-chatops 에이전트가 /mcp 로 읽는다
+mcp: { clients: true }
+# 채널에 글을 넣는 곳(/hooks/): Alertmanager 와 kube-chatops 의 chat-gateway
+hooks:
+  from:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      podSelector: { matchLabels: { app.kubernetes.io/name: alertmanager } }
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: aiops } }
+      podSelector: { matchLabels: { app.kubernetes.io/name: chat-gateway } }
+github:
+  egress: cilium
+# ExternalSecret·Password: 비밀값 생성 / PrometheusRule: 권한 요청·터미널 이상 알림 (Prometheus 가 읽는 release 레이블, 에이전트 조사로 보내는 kube_chatops 레이블)
+extraObjects:
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: kubescope-app-db
+      namespace: kubescope
+    spec:
+      dataFrom:
+        - sourceRef:
+            generatorRef:
+              apiVersion: generators.external-secrets.io/v1alpha1
+              kind: Password
+              name: random
+      refreshInterval: "0"
+      target:
+        creationPolicy: Owner
+        name: kubescope-app-db
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: kubescope-binder-db
+      namespace: kubescope
+    spec:
+      dataFrom:
+        - sourceRef:
+            generatorRef:
+              apiVersion: generators.external-secrets.io/v1alpha1
+              kind: Password
+              name: random
+      refreshInterval: "0"
+      target:
+        creationPolicy: Owner
+        name: kubescope-binder-db
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: kubescope-ingest
+      namespace: kubescope
+    spec:
+      dataFrom:
+        - rewrite:
+            - regexp:
+                source: password
+                target: api-key
+          sourceRef:
+            generatorRef:
+              apiVersion: generators.external-secrets.io/v1alpha1
+              kind: Password
+              name: random
+      refreshInterval: "0"
+      target:
+        creationPolicy: Owner
+        name: kubescope-ingest
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: kubescope-live-db
+      namespace: kubescope
+    spec:
+      dataFrom:
+        - sourceRef:
+            generatorRef:
+              apiVersion: generators.external-secrets.io/v1alpha1
+              kind: Password
+              name: random
+      refreshInterval: "0"
+      target:
+        creationPolicy: Owner
+        name: kubescope-live-db
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: kubescope-postgres
+      namespace: kubescope
+    spec:
+      dataFrom:
+        - sourceRef:
+            generatorRef:
+              apiVersion: generators.external-secrets.io/v1alpha1
+              kind: Password
+              name: random
+      refreshInterval: "0"
+      target:
+        creationPolicy: Owner
+        name: kubescope-postgres
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: kubescope-secret-key
+      namespace: kubescope
+    spec:
+      dataFrom:
+        - rewrite:
+            - regexp:
+                source: password
+                target: key
+          sourceRef:
+            generatorRef:
+              apiVersion: generators.external-secrets.io/v1alpha1
+              kind: Password
+              name: secret-key
+      refreshInterval: "0"
+      target:
+        creationPolicy: Owner
+        name: kubescope-secret-key
+  - apiVersion: generators.external-secrets.io/v1alpha1
+    kind: Password
+    metadata:
+      name: random
+      namespace: kubescope
+    spec:
+      allowRepeat: true
+      digits: 10
+      length: 40
+      noUpper: false
+      symbols: 0
+  - apiVersion: generators.external-secrets.io/v1alpha1
+    kind: Password
+    metadata:
+      name: secret-key
+      namespace: kubescope
+    spec:
+      allowRepeat: true
+      digits: 10
+      length: 43
+      noUpper: false
+      symbols: 0
+  - apiVersion: monitoring.coreos.com/v1
+    kind: PrometheusRule
+    metadata:
+      labels:
+        release: kube-prometheus
+      name: kubescope
+      namespace: kubescope
+    spec:
+      groups:
+        - name: kubescope.access
+          rules:
+            - alert: KubeScopeAccessRequestPending
+              annotations:
+                description: 그 권한을 줄 수 있는 사람이 승인하거나 거절합니다. 24시간 안에 정하지 않으면 요청은 만료됩니다.
+                runbook_url: https://scope.ascode.click/access?view=requests
+                summary: KubeScope 권한 요청 {{ $value }}건이 결정을 기다립니다
+              expr: max by (namespace) (kubescope_access_requests_pending) > 0
+              labels:
+                severity: warning
+        - name: kubescope.terminal
+          rules:
+            - alert: KubeScopeTerminalAnomalous
+              annotations:
+                description: KubeScope 터미널에서 친 명령이 다른 프로세스 종료·기록 지우기·권한 변경·비밀 읽기 같은 신호에 걸렸습니다. 이유와 명령은 KubeScope 감사 기록에 있습니다.
+                runbook_url: https://scope.ascode.click/access?view=audit
+                summary: '{{ $labels.user }} 의 터미널 세션이 평소와 다릅니다 ({{ $labels.namespace }}/{{ $labels.pod }})'
+              expr: label_replace(label_replace(max by (pod_namespace, terminal_pod, user, level) (kubescope_terminal_flagged_recent{level="anomalous"}) > 0, "namespace", "$1", "pod_namespace", "(.*)"), "pod", "$1", "terminal_pod", "(.*)")
+              labels:
+                category: security
+                kube_chatops: "true"
+                severity: warning
+            - alert: KubeScopeTerminalCritical
+              annotations:
+                description: '위험 신호가 여럿 겹쳤습니다 (예: 프로세스 종료와 기록 지우기). 이유와 명령은 KubeScope 감사 기록에 있습니다. 격리나 권한 회수를 검토합니다.'
+                runbook_url: https://scope.ascode.click/access?view=audit
+                summary: '{{ $labels.user }} 의 터미널 세션이 위험합니다 ({{ $labels.namespace }}/{{ $labels.pod }})'
+              expr: label_replace(label_replace(max by (pod_namespace, terminal_pod, user, level) (kubescope_terminal_flagged_recent{level="critical"}) > 0, "namespace", "$1", "pod_namespace", "(.*)"), "pod", "$1", "terminal_pod", "(.*)")
+              labels:
+                category: security
+                kube_chatops: "true"
+                severity: critical
