@@ -177,6 +177,9 @@ extraObjects:
           rules:
             - alert: KubeScopeAccessRequestPending
               annotations:
+                title: 'KubeScope 권한 요청 {{ $value }}건이 결정을 기다림'
+                impact: '요청한 사람이 그동안 작업하지 못합니다. 24시간 뒤 만료됩니다.'
+                action: 'KubeScope 접근 화면에서 승인 또는 거절'
                 description: 그 권한을 줄 수 있는 사람이 승인하거나 거절합니다. 24시간 안에 정하지 않으면 요청은 만료됩니다.
                 runbook_url: https://scope.ascode.click/access?view=requests
                 summary: KubeScope 권한 요청 {{ $value }}건이 결정을 기다립니다
@@ -187,6 +190,9 @@ extraObjects:
           rules:
             - alert: KubeScopeTerminalAnomalous
               annotations:
+                title: '{{ $labels.user }} 의 터미널 세션이 평소와 다름 ({{ $labels.namespace }}/{{ $labels.pod }})'
+                impact: '프로세스 종료·기록 지우기·권한 변경·비밀 읽기 같은 명령이 있었습니다.'
+                action: 'KubeScope 감사 기록에서 명령과 이유 확인'
                 description: KubeScope 터미널에서 친 명령이 다른 프로세스 종료·기록 지우기·권한 변경·비밀 읽기 같은 신호에 걸렸습니다. 이유와 명령은 KubeScope 감사 기록에 있습니다.
                 runbook_url: https://scope.ascode.click/access?view=audit
                 summary: '{{ $labels.user }} 의 터미널 세션이 평소와 다릅니다 ({{ $labels.namespace }}/{{ $labels.pod }})'
@@ -197,6 +203,9 @@ extraObjects:
                 severity: warning
             - alert: KubeScopeTerminalCritical
               annotations:
+                title: '{{ $labels.user }} 의 터미널 세션이 위험함 ({{ $labels.namespace }}/{{ $labels.pod }})'
+                impact: '위험 신호가 여럿 겹쳤습니다 (예: 프로세스 종료와 기록 지우기).'
+                action: 'KubeScope 감사 기록 확인 후 격리나 권한 회수 검토'
                 description: '위험 신호가 여럿 겹쳤습니다 (예: 프로세스 종료와 기록 지우기). 이유와 명령은 KubeScope 감사 기록에 있습니다. 격리나 권한 회수를 검토합니다.'
                 runbook_url: https://scope.ascode.click/access?view=audit
                 summary: '{{ $labels.user }} 의 터미널 세션이 위험합니다 ({{ $labels.namespace }}/{{ $labels.pod }})'
