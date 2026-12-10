@@ -145,3 +145,13 @@ additionalPrometheusRulesMap:
               impact: '비밀 갱신과 새 ExternalSecret 이 실패합니다.'
               action: 'KubeScope 에서 security 의 vault StatefulSet 과 이벤트 확인'
               summary: "Vault 파드(security/vault-0)가 10분째 없음"
+
+# node-exporter 지표에 노드 이름(node 라벨)을 붙인다. instance 는 IP:9100 그대로 두어 대시보드는 그대로.
+# 노드 알림(NodeFilesystem… 등)이 Slack 글에서 "노드 kube-master" 처럼 노드를 대상으로 적게 한다 (chat-gateway alerts.target).
+prometheus-node-exporter:
+  prometheus:
+    monitor:
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+          action: replace
