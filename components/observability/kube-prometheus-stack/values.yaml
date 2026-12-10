@@ -50,7 +50,7 @@ grafana:
 
 alertmanager:
     # ── 플랫폼 알림 → Slack (11-27) ──
-    # warning·critical 을 Slack 채널에 그대로 올린다 (AI 조사 없음).
+    # warning·critical 을 chat-gateway 를 거쳐 Slack 채널에 올린다 (AI 조사 없음).
     # kube_chatops="true" 알림은 테넌트(demo)의 AlertmanagerConfig 가 n8n → 에이전트 조사로 보내므로 여기서는 뺀다 (중복 방지).
     # 봇 토큰: ExternalSecret alertmanager-slack (components/secrets/monitoring) → 아래 secrets 로 파일 마운트.
     # ── KubeScope 채널 (12-03) ──
@@ -82,26 +82,17 @@ alertmanager:
                             type: Bearer
                             credentials_file: /etc/alertmanager/secrets/kubescope-hook/token
             - name: slack-platform
-              slack_configs:
-                  - api_url: https://slack.com/api/chat.postMessage
-                    channel: C0CLECWG67R # kube-chatops 알림 채널 (봇이 들어가 있는 채널이어야 함)
+              # 12-10: Slack 에 직접 쓰지 않고 chat-gateway 가 쓴다 (알림 메시지 개선 4단계).
+              # 공통 틀(심각도·무슨 일 → 영향·할 일 → 대상·시작 → 버튼, 기술 정보는 스레드)로 한국어 글을 만들고,
+              # 묶음마다 글 하나를 유지해 다시 오면 고치고 해소되면 원래 글의 머리를 "해소" 로 바꾼다 (해소 새 글 없음).
+              # 채널은 gateway 의 ALERT_CHANNEL. 받는 쪽 NetworkPolicy 가 이 Alertmanager 파드만 들여보낸다.
+              # 되돌리기: 이 receiver 를 예전 slack_configs(git 이력 c8adff8)로.
+              webhook_configs:
+                  - url: http://chat-gateway.aiops.svc:8080/alerts/platform
                     send_resolved: true
-                    http_config:
-                        authorization:
-                            credentials_file: /etc/alertmanager/secrets/alertmanager-slack/bot_token
-                    color: '{{ if eq .Status "firing" }}{{ if eq .CommonLabels.severity "critical" }}danger{{ else }}warning{{ end }}{{ else }}good{{ end }}'
-                    title: '{{ if eq .Status "firing" }}[발생]{{ else }}[해소]{{ end }} {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }}{{ with .CommonLabels.namespace }}, {{ . }}{{ end }})'
-                    # 제목을 누르면 가는 곳. 기본값은 Alertmanager 자기 주소(클러스터 안에서만 열리는 http://...alertmanager.monitoring:9093)라
-                    # Slack 에서 눌러도 열리지 않았다. 밖에서 열리는 Grafana 의 알림 규칙 화면(이 알림 이름으로 검색)으로 보낸다.
-                    title_link: 'https://grafana.ascode.click/alerting/list?search={{ .CommonLabels.alertname | urlquery }}'
-                    # 알림마다: 요약, 어디서(네임스페이스·파드·노드), 설명, 시작 시각(KST), 대응 문서 링크(기본 규칙에 들어 있는 runbook_url).
-                    text: |-
-                        {{ range .Alerts }}• *{{ or .Annotations.summary .Labels.alertname }}*{{ with .Labels.namespace }} · `{{ . }}`{{ end }}{{ with .Labels.pod }} · `{{ . }}`{{ end }}{{ with .Labels.node }} · 노드 `{{ . }}`{{ end }}
-                        {{ with .Annotations.description }}    {{ reReplaceAll "\\s+" " " . }}
-                        {{ end }}    시작 {{ (.StartsAt.Add 32400000000000).Format "01-02 15:04" }} KST{{ with .Annotations.runbook_url }} · <{{ . }}|대응 문서>{{ end }}
-                        {{ end }}
+                    max_alerts: 50
     alertmanagerSpec:
-        secrets: [alertmanager-slack, kubescope-hook]
+        secrets: [alertmanager-slack, kubescope-hook] # alertmanager-slack 은 slack-platform 을 되돌릴 때를 위해 남긴다
         storage:
             volumeClaimTemplate:
                 spec:
@@ -140,6 +131,9 @@ additionalPrometheusRulesMap:
             for: 5m
             labels: { severity: critical }
             annotations:
+              title: 'Vault 가 5분째 준비되지 않음 (잠김 또는 내려감)'
+              impact: '비밀 갱신과 새 ExternalSecret 이 실패합니다. 이미 뜬 앱은 그대로 동작합니다.'
+              action: 'Vault 가 잠겼으면 README 의 unseal 절차 따르기'
               summary: "Vault 가 5분째 준비되지 않음 (sealed 이거나 내려감). 비밀 갱신과 새 ExternalSecret 이 실패한다"
               description: "kubectl -n security exec vault-0 -- vault status 로 Sealed 를 보고, sealed 이면 README 의 unseal 절차를 따른다."
           - alert: VaultAbsent
@@ -147,4 +141,7 @@ additionalPrometheusRulesMap:
             for: 10m
             labels: { severity: critical, namespace: security }
             annotations:
+              title: 'Vault 파드(security/vault-0)가 10분째 없음'
+              impact: '비밀 갱신과 새 ExternalSecret 이 실패합니다.'
+              action: 'KubeScope 에서 security 의 vault StatefulSet 과 이벤트 확인'
               summary: "Vault 파드(security/vault-0)가 10분째 없음"

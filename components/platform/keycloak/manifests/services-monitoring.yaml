@@ -67,6 +67,9 @@ spec:
       rules:
         - alert: KeycloakLoginFailuresHigh
           annotations:
+            title: 'Keycloak {{ $labels.realm }} 로그인 실패 5분에 {{ $value | printf "%.0f" }}건'
+            impact: '무차별 대입이면 계정이 잠기거나 뚫릴 수 있습니다.'
+            action: 'keycloak 로그(type=LOGIN_ERROR)에서 계정과 IP 확인'
             description: 무차별 대입 의심. 어떤 계정·IP 인지는 keycloak 로그(type=LOGIN_ERROR). realm 의 Brute Force Detection 이 켜져 있으면 계정이 잠긴다.
             summary: keycloak realm {{ $labels.realm }} 로그인 실패 5분 {{ $value | printf "%.0f" }}건
           expr: |

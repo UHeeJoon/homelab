@@ -17,6 +17,9 @@ spec:
           for: 3m
           labels: { severity: critical }
           annotations:
+            title: 'Tetragon {{ $labels.pod }} 가 응답하지 않음'
+            impact: '그 노드에서 런타임 차단과 실행 기록이 꺼졌을 수 있습니다.'
+            action: 'KubeScope 에서 tetragon 파드의 재시작 이유(OOMKilled) 확인'
             summary: "Tetragon {{ $labels.pod }} 의 지표를 읽지 못함 (그 노드의 런타임 차단·기록이 꺼졌을 수 있음)"
             description: "kubectl -n kube-system get pod -l app.kubernetes.io/name=tetragon -o wide 로 상태와 재시작(OOMKilled)을 본다."
         - alert: TetragonAbsent
@@ -24,6 +27,9 @@ spec:
           for: 10m
           labels: { severity: critical, namespace: kube-system }
           annotations:
+            title: 'Tetragon 이 보이지 않음'
+            impact: '모든 노드에서 런타임 차단과 실행 기록이 꺼졌을 수 있습니다.'
+            action: 'kube-system 에 tetragon DaemonSet 이 있는지, 수집 대상인지 확인'
             summary: "Tetragon 지표가 하나도 없음 (DaemonSet 이 없거나 ServiceMonitor 가 빠짐)"
         - alert: TetragonPolicyNotLoaded
           # 정책이 로드에 실패했거나 일부만 붙음. 차단 정책이면 그 동작이 안 된다.
@@ -31,6 +37,9 @@ spec:
           for: 5m
           labels: { severity: critical }
           annotations:
+            title: 'Tetragon {{ $labels.pod }} 에서 정책 {{ $value }}개가 {{ $labels.state }} 상태'
+            impact: '그 정책이 막던 실행이 그 노드에서 막히지 않습니다.'
+            action: 'TracingPolicy 목록과 그 tetragon 파드 로그에서 정책 이름 확인'
             summary: "Tetragon {{ $labels.pod }} 에서 TracingPolicy {{ $value }}개가 {{ $labels.state }} 상태"
             description: "kubectl get tracingpolicy,tracingpolicynamespaced -A 와 그 파드 로그(정책 이름)를 본다."
         - alert: TetragonPolicyCountMismatch
@@ -39,6 +48,9 @@ spec:
           for: 10m
           labels: { severity: warning }
           annotations:
+            title: '노드마다 켜진 Tetragon 정책 수가 다름 (차이 {{ $value }}개)'
+            impact: '한쪽 노드에서는 일부 실행이 막히지 않습니다.'
+            action: '노드별 켜진 정책 수를 Grafana 에서 비교해 빠진 노드의 tetragon 로그 확인'
             summary: "Tetragon 노드마다 켜진 정책 수가 다름 (차이 {{ $value }}개)"
             description: "sum by (pod) (tetragon_tracingpolicy_loaded{state=\"enabled\"}) 로 어느 노드인지 본다."
         - alert: TetragonPolicyDropped
@@ -47,6 +59,9 @@ spec:
           for: 5m
           labels: { severity: warning }
           annotations:
+            title: 'Tetragon {{ $labels.pod }} 의 켜진 정책이 1시간 전보다 줄어듦 (지금 {{ $value }}개)'
+            impact: '지운 정책이 막던 실행이 다시 됩니다.'
+            action: '일부러 지웠다면 무시 (1시간 뒤 풀림). 아니면 Argo CD 이력과 감사 로그에서 누가 지웠는지 확인'
             summary: "Tetragon {{ $labels.pod }} 에서 켜진 정책 수가 1시간 전보다 줄어듦 (지금 {{ $value }}개)"
             description: "정책을 일부러 지웠다면 무시한다 (1시간 뒤 풀린다). 아니면 누가 지웠는지 Argo CD 와 감사 로그를 본다."
         - alert: TetragonMemoryHigh
@@ -55,6 +70,9 @@ spec:
           for: 15m
           labels: { severity: warning }
           annotations:
+            title: 'Tetragon {{ $labels.pod }} 메모리가 한도의 {{ $value | humanizePercentage }}'
+            impact: '한도를 넘으면 재시작되고, 그동안 그 노드의 차단·기록이 꺼집니다.'
+            action: 'tetragon 의 메모리 한도 올리기 (apps/operators/tetragon.yaml)'
             summary: "Tetragon {{ $labels.pod }} 메모리가 limit 의 {{ $value | humanizePercentage }}"
             description: "OOM 재시작 전에 apps/operators/tetragon.yaml 의 limit 을 올린다."
     # 런타임 보호(runtime-guard.yaml)에 걸린 실행. 네임스페이스를 가리지 않는다: 라벨(kube-chatops.io/runtime-guard)이 붙은 파드면 어디든.
@@ -71,5 +89,8 @@ spec:
             )
           labels: { severity: warning, category: security }
           annotations:
+            title: '{{ $labels.namespace }}/{{ $labels.pod }} 에서 {{ reReplaceAll ".*/" "" $labels.binary }} 실행을 막음 (5분간 약 {{ $value | printf "%.0f" }}회)'
+            impact: '그 프로세스만 종료했고 파드는 그대로입니다.'
+            action: '누가 왜 실행했는지 KubeScope 재연이나 Loki 의 Tetragon 기록으로 확인'
             summary: '{{ $labels.namespace }}/{{ $labels.pod }} 에서 {{ $labels.policy }} 규칙에 걸린 실행({{ reReplaceAll ".*/" "" $labels.binary }})을 막았습니다 (5분간 약 {{ $value | printf "%.0f" }}회)'
             description: "Tetragon Sigkill: 그 프로세스만 종료, 파드는 그대로. 내려받기·정찰 도구나 패키지 설치 실행이다. 누가 왜 실행했는지 KubeScope 재연이나 Loki 의 Tetragon 기록으로 본다."
