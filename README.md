@@ -6,7 +6,8 @@ Argo CD가 이 저장소의 `release` 브랜치를 읽어서 클러스터에 배
 여기에는 플랫폼(네임스페이스, 권한, 네트워크 정책, 오퍼레이터, 데이터 저장소, 관측)만 있습니다.
 애플리케이션의 배포 매니페스트는 테넌트 저장소에 따로 있습니다([애플리케이션(테넌트)](#애플리케이션테넌트) 참고).
 
-왜 이렇게 구성했는지, 운영하며 겪은 장애와 해결은 [위키](https://github.com/UHeeJoon/homelab/wiki)에 정리해 두었습니다.
+> 📖 **[위키](https://github.com/UHeeJoon/homelab/wiki)** 에 구성 요소마다 만든 배경, 동작 그림, 운영하며 겪은 장애와 해결을 정리해 두었습니다.
+> [GitOps 배포 흐름](https://github.com/UHeeJoon/homelab/wiki/GitOps-배포-흐름) · [네트워크](https://github.com/UHeeJoon/homelab/wiki/네트워크-Cilium-Gateway) · [Vault·ESO](https://github.com/UHeeJoon/homelab/wiki/비밀-값-Vault-ESO) · [Longhorn](https://github.com/UHeeJoon/homelab/wiki/스토리지-Longhorn) · [Kyverno](https://github.com/UHeeJoon/homelab/wiki/Kyverno) · [Tetragon](https://github.com/UHeeJoon/homelab/wiki/Tetragon) · [테넌트 구조](https://github.com/UHeeJoon/homelab/wiki/테넌트-구조) · [운영 기록](https://github.com/UHeeJoon/homelab/wiki/운영-기록)
 
 ## 배포 흐름
 
@@ -47,7 +48,7 @@ Kafka, Elasticsearch, MongoDB, Kibana는 자원을 아끼려고 데이터(PVC)�
 |---|---|---|---|
 | `sapari` | GitLab [`sagopanda/sapari-helm-manifest`](https://gitlab.com/sagopanda/sapari-helm-manifest) (`release`) | `frontend`, `backend` | ApplicationSet `sapari-apps`가 `components/<앱>/` 폴더마다 `sapari-<앱>` |
 | `kube-chatops` | GitHub `UHeeJoon/kube-chatops-deploy` (`release`) | `aiops`, `mcp`, `demo`, `mlops` | ApplicationSet `kube-chatops-apps`가 `<네임스페이스>/<앱>/` 폴더마다 `kube-chatops-<네임스페이스>-<앱>` |
-| `kubescope` | GitHub `world-to-code/kube-scope` (`main`, `deploy/kubescope`) | `kubescope` | App `kubescope` 하나 (kustomize) |
+| `kubescope` | GitHub `world-to-code/kube-scope` (`main`, 차트 `charts/kubescope`) | `kubescope` | App `kubescope` 하나. 공개 Helm 차트에 이 저장소의 `components/platform/kubescope/values.yaml` 을 얹는다 |
 
 테넌트 App은 같은 이름의 AppProject에 묶여 있어서 자기 저장소만 소스로 쓸 수 있고, 위 네임스페이스에만 배포할 수 있습니다.
 클러스터 범위 리소스(Namespace, CRD, ClusterRole 등)와 ResourceQuota, LimitRange는 만들 수 없습니다.
@@ -73,7 +74,10 @@ Kafka, Elasticsearch, MongoDB, Kibana는 자원을 아끼려고 데이터(PVC)�
   | `kube-chatops.io/runtime-guard: audit` | 기록만. 새 워크로드는 여기서 시작해 며칠 지켜봅니다 |
   | `kube-chatops.io/runtime-guard: enforce` | 내려받기·정찰·원격 접속 도구(`curl`, `wget`, `nc`, `nmap`, `ssh` 등)와 패키지 설치(`apt`, `pip`, `npm` 등) 실행을 그 프로세스만 종료. 파일 지우기, mount, 커널 모듈 올리기는 기록 |
 
-  막으면 `RuntimeGuardBlocked` 알림이 Slack과 KubeScope 채널로 갑니다. 라벨이 붙은 파드는 실행 기록도 Loki로 나가서, `mlops`의 정책 제안 학습이 이를 읽습니다. 학습이 낸 제안 중 사람이 승인한 정책은 PR로 `components/operators/tetragon-policies/learned-policies.yaml`에 쌓이게 되어 있습니다(첫 승인 때 파일이 생깁니다).
+  라벨이 붙은 파드는 이 밖에 시그널(kill) 호출도 기록합니다(`runtime-guard-signal-audit`).
+  막으면 `RuntimeGuardBlocked` 알림이 Slack과 KubeScope 채널로 갑니다. 라벨이 붙은 파드의 실행 기록은 Loki로 나가고, `mlops`의 두 작업이 이를 읽습니다.
+  - **정책 제안 학습**: 사람이 Slack에서 승인한 제안은 PR로 제안마다 파일 하나(`components/operators/tetragon-policies/learned-<제안 id>.yaml`)가 됩니다. 되돌릴 때는 그 파일을 지우는 PR을 올립니다.
+  - **런타임 이상 판단(`runtime-judge`)**: 1분마다 파드 안 세션을 판단해 위험하면 알림을 냅니다.
 
 ## 클러스터
 
@@ -87,6 +91,8 @@ Kafka, Elasticsearch, MongoDB, Kibana는 자원을 아끼려고 데이터(PVC)�
 | 스토리지 | Longhorn (`longhorn-prod` 기본, 앱이 스스로 복제하면 `longhorn-single`) |
 | 비밀 값 | Vault에 저장하고 External Secrets로 주입. Git에는 참조만 있음 |
 | 정책 | Kyverno (이미지 서명·digest 확인), Tetragon (런타임 기록·차단), 네임스페이스별 기본 차단 NetworkPolicy |
+| 네트워크 흐름 기록 | Hubble 흐름 중 정책 판정·막힘·L7 만 상대·포트·판정별 1분 집계로 Loki 에 보냅니다(KubeScope 가 격리 파드의 지난 흐름을 읽음). 설정은 ConfigMap `cilium-flowlog-config` 를 고치면 agent 재시작 없이 바뀝니다 |
+| 알림 | Alertmanager 의 warning·critical 은 chat-gateway(`aiops`)를 거쳐 Slack 에 한국어 공통 틀(제목·영향·할 일·근거)로 올라갑니다. 해소되면 새 글 대신 원래 글을 고칩니다. 규칙에 `title`·`impact`·`action`·`value`·`window` 어노테이션을 채웁니다 |
 
 ## 처음 설치할 때
 
