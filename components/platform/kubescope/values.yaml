@@ -25,6 +25,8 @@ integrations:
     enabled: true
     # Cilium 동적 내보내기(stdout, 1분 집계)를 Alloy 가 모은 cilium-agent 로그 (bootstrap/cilium-values.yaml)
     lokiSelector: '{namespace="kube-system", container="cilium-agent"}'
+# 격리 라벨: kube-chatops 가 격리한 파드에 붙이는 라벨 (차트 기본 kubescope.io/quarantine 대신)
+quarantine: { label: security.kube-chatops/quarantine }
 # kube-chatops 에이전트가 /mcp 로 읽는다
 mcp: { clients: true }
 # 채널에 글을 넣는 곳(/hooks/): Alertmanager 와 kube-chatops 의 chat-gateway
