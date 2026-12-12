@@ -7,7 +7,7 @@ Argo CD가 이 저장소의 `release` 브랜치를 읽어서 클러스터에 배
 애플리케이션의 배포 매니페스트는 테넌트 저장소에 따로 있습니다([애플리케이션(테넌트)](#애플리케이션테넌트) 참고).
 
 > 📖 **[위키](https://github.com/UHeeJoon/homelab/wiki)** 에 구성 요소마다 만든 배경, 동작 그림, 운영하며 겪은 장애와 해결을 정리해 두었습니다.
-> [GitOps 배포 흐름](https://github.com/UHeeJoon/homelab/wiki/GitOps-배포-흐름) · [네트워크](https://github.com/UHeeJoon/homelab/wiki/네트워크-Cilium-Gateway) · [Vault·ESO](https://github.com/UHeeJoon/homelab/wiki/비밀-값-Vault-ESO) · [Longhorn](https://github.com/UHeeJoon/homelab/wiki/스토리지-Longhorn) · [Kyverno](https://github.com/UHeeJoon/homelab/wiki/Kyverno) · [Tetragon](https://github.com/UHeeJoon/homelab/wiki/Tetragon) · [테넌트 구조](https://github.com/UHeeJoon/homelab/wiki/테넌트-구조) · [운영 기록](https://github.com/UHeeJoon/homelab/wiki/운영-기록)
+> [GitOps 배포 흐름](https://github.com/UHeeJoon/homelab/wiki/GitOps-배포-흐름) · [네트워크](https://github.com/UHeeJoon/homelab/wiki/네트워크-Cilium-Gateway) · [Vault·ESO](https://github.com/UHeeJoon/homelab/wiki/비밀-값-Vault-ESO) · [Longhorn](https://github.com/UHeeJoon/homelab/wiki/스토리지-Longhorn) · [Kyverno](https://github.com/UHeeJoon/homelab/wiki/Kyverno) · [Tetragon](https://github.com/UHeeJoon/homelab/wiki/Tetragon) · [플랫폼 알림](https://github.com/UHeeJoon/homelab/wiki/플랫폼-알림) · [테넌트 구조](https://github.com/UHeeJoon/homelab/wiki/테넌트-구조) · [운영 기록](https://github.com/UHeeJoon/homelab/wiki/운영-기록)
 
 ## 배포 흐름
 
