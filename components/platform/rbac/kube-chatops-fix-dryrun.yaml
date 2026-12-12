@@ -1,0 +1,57 @@
+# kube-chatops 수정안 루프의 서버 dry-run 계정 (aiops/fix-dryrun, agent 파드가 projected 토큰으로 쓴다).
+# 수정안을 PR 로 올리기 전에 바뀌는 리소스를 server-side apply dryRun=All 로 보내 스키마와 admission 정책(Kyverno: digest·서명·테넌트)을 미리 본다.
+# 저장은 하지 않는다: 이 계정의 쓰기 요청은 dry-run 일 때만 통과한다 (아래 VAP, failurePolicy Fail).
+# 권한은 네임스페이스마다 RoleBinding 으로 준다 (클러스터 전체 바인딩 없음). 테넌트 네임스페이스는 kube-chatops-deploy 의 */security/rbac.yaml,
+# 플랫폼 네임스페이스는 여기. 수정안 루프의 platform 연결이 다루는 앱을 늘릴 때 그 네임스페이스를 더한다.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kube-chatops-fix-dryrun
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, patch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, patch]
+---
+# 이 계정의 쓰기는 무엇이든(권한이 실수로 넓어져도) dry-run 일 때만 받는다.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kube-chatops-fix-dryrun-only
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: ["*"]
+  matchConditions:
+    - name: fix-dryrun-only
+      expression: request.userInfo.username == 'system:serviceaccount:aiops:fix-dryrun'
+  validations:
+    - expression: request.dryRun == true
+      message: "수정안 루프 계정(fix-dryrun)은 dry-run 만 할 수 있습니다."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kube-chatops-fix-dryrun-only
+spec:
+  policyName: kube-chatops-fix-dryrun-only
+  validationActions: [Deny]
+---
+# 플랫폼 네임스페이스: 처음은 monitoring (Loki 로 설정 수정을 시험한다)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kube-chatops-fix-dryrun
+  namespace: monitoring
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: kube-chatops-fix-dryrun }
+subjects:
+  - { kind: ServiceAccount, name: fix-dryrun, namespace: aiops }

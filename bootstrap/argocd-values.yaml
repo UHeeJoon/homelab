@@ -48,6 +48,9 @@ configs:
   cm:
     timeout.reconciliation: 240s # git 폴링 주기 (기본 180s → 240s, repo-server 부하 완화)
     timeout.reconciliation.jitter: 60s # 동시 폭주 방지 지터
+    # kube-chatops 수정안 루프: 앱의 소스와 렌더 결과(manifests)만 읽는 로컬 계정 (로그인 없음, API 키만).
+    # 키: argocd account generate-token --account kube-chatops-fix → Vault secret/kube-chatops/agent 의 argocd_token
+    accounts.kube-chatops-fix: apiKey
   params:
     server.insecure: true # Gateway 뒤 http
   rbac:
@@ -57,3 +60,5 @@ configs:
       p, role:admin, clusters, *, *, allow
       p, role:admin, repositories, *, *, allow
       g, admin, role:admin
+      p, role:kube-chatops-fix, applications, get, */*, allow
+      g, kube-chatops-fix, role:kube-chatops-fix
