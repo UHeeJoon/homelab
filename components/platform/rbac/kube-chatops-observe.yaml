@@ -1,0 +1,54 @@
+# kube-chatops 챗봇의 조회 서버 mcp-observe(mcp/mcp-observe) 가 볼 수 있는 곳.
+# 범위는 네임스페이스 라벨 kube-chatops.io/observe=true 로 정하고 (mcp-observe 가 5분마다 다시 읽는다),
+# 실제로 읽으려면 그 네임스페이스에 아래 같은 Role·RoleBinding 이 있어야 한다. 라벨만으로는 아무것도 읽지 못한다.
+# 테넌트 네임스페이스(demo)의 Role 은 kube-chatops-deploy demo/mcp-reader, 플랫폼 네임스페이스는 여기.
+# 누가 무엇을 보는지는 agent 가 한 번 더 좁힌다: Slack 계정을 KubeScope 에 연결한 사람은 그 사람의 권한, 아니면 BOT_NAMESPACES.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kube-chatops-observe-namespaces
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kube-chatops-observe-namespaces
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kube-chatops-observe-namespaces
+subjects:
+  - kind: ServiceAccount
+    name: mcp-observe
+    namespace: mcp
+---
+# monitoring: get/list 만. secrets·configmaps·pods/log·exec 없음 (로그는 Loki 로 읽는다).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kube-chatops-mcp-reader
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kube-chatops-mcp-reader
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kube-chatops-mcp-reader
+subjects:
+  - kind: ServiceAccount
+    name: mcp-observe
+    namespace: mcp

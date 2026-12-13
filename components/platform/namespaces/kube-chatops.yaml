@@ -82,6 +82,7 @@ metadata:
   name: demo
   labels:
     tenant: kube-chatops
+    kube-chatops.io/observe: "true" # 챗봇(mcp-observe)이 조회하는 범위 (rbac/kube-chatops-observe.yaml)
     pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted

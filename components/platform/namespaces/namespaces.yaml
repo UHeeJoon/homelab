@@ -12,6 +12,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: monitoring
+  labels:
+    kube-chatops.io/observe: "true" # 챗봇(mcp-observe)이 조회하는 범위 (rbac/kube-chatops-observe.yaml)
 ---
 apiVersion: v1
 kind: Namespace
