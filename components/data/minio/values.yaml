@@ -4,6 +4,8 @@ tenant:
     - name: pool-0
       servers: 2
       volumesPerServer: 2
+      # 실제 PVC 는 20Gi (12-14 kubectl patch 로 넓힘, 볼륨이 91% 차서). StatefulSet 의 volumeClaimTemplates 는 바꿀 수 없어
+      # 여기 값은 10Gi 로 둔다. 다시 넓힐 때도 PVC 를 직접 patch 한다 (Longhorn 이 온라인 확장, 줄이는 것은 안 됨).
       size: 10Gi
       storageClassName: longhorn-prod
       resources:
