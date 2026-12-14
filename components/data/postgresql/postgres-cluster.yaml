@@ -67,6 +67,11 @@ spec:
       secretAccessKey:
         name: minio-credentials
         key: MINIO_SECRET_KEY
+    # 압축 (12-14): archive_timeout 때문에 거의 빈 16MiB WAL 이 계속 올라가 MinIO 볼륨이 차올랐다. 복구할 때 플러그인이 푼다.
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
 
 ---
 
