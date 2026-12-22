@@ -1,0 +1,35 @@
+# components/platform/network-policies/tenant-kubescope-terminal.yaml
+# KubeScope kubectl 터미널의 작업 Pod: 들어오는 연결 없음, 나가는 것은 DNS 와 live 프록시(:8443)만.
+# live 의 프록시는 작업 Pod 에서만 받는다. 원본: world-to-code/kube-scope 의 deploy/components/terminal/terminal.yaml
+# 작업 Pod: 들어오는 연결 없음. 나가는 것은 DNS 와 live 프록시만.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: workspace, namespace: kubescope-terminal }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kubescope } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: live } }
+      ports:
+        - { port: 8443, protocol: TCP }
+---
+# live 의 프록시는 작업 Pod 에서만 받는다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: live-terminal-proxy, namespace: kubescope }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: live } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kubescope-terminal } }
+      ports:
+        - { port: 8443, protocol: TCP }
