@@ -107,6 +107,61 @@ rules:
   - apiGroups: [policies.kyverno.io]
     resources: [namespacedvalidatingpolicies, namespacedimagevalidatingpolicies]
     verbs: [list]
+  # 생태계 프로젝트(internal/lens/lenses.json)의 네임스페이스 종류
+  - apiGroups: [networking.istio.io]
+    resources: [virtualservices, destinationrules, gateways, serviceentries]
+    verbs: [list]
+  - apiGroups: [security.istio.io]
+    resources: [authorizationpolicies, peerauthentications]
+    verbs: [list]
+  - apiGroups: [policy.linkerd.io]
+    resources: [servers, authorizationpolicies, httproutes]
+    verbs: [list]
+  - apiGroups: [linkerd.io]
+    resources: [serviceprofiles]
+    verbs: [list]
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [list]
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [list]
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [gitrepositories, helmrepositories, ocirepositories]
+    verbs: [list]
+  - apiGroups: [argoproj.io]
+    resources: [rollouts, analysisruns]
+    verbs: [list]
+  - apiGroups: [flagger.app]
+    resources: [canaries]
+    verbs: [list]
+  - apiGroups: [keda.sh]
+    resources: [scaledobjects, scaledjobs, triggerauthentications]
+    verbs: [list]
+  - apiGroups: [cert-manager.io]
+    resources: [issuers]
+    verbs: [list]
+  - apiGroups: [external-secrets.io]
+    resources: [externalsecrets, secretstores]
+    verbs: [list]
+  - apiGroups: [monitoring.coreos.com]
+    resources: [servicemonitors, podmonitors, prometheusrules]
+    verbs: [list]
+  - apiGroups: [velero.io]
+    resources: [backups, schedules]
+    verbs: [list]
+  - apiGroups: [kafka.strimzi.io]
+    resources: [kafkas, kafkatopics]
+    verbs: [list]
+  - apiGroups: [serving.knative.dev]
+    resources: [services, revisions, routes]
+    verbs: [list]
+  - apiGroups: [traefik.io]
+    resources: [ingressroutes]
+    verbs: [list]
+  - apiGroups: [projectcontour.io]
+    resources: [httpproxies]
+    verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -195,6 +250,44 @@ rules:
   - apiGroups: [apps]
     resources: [deployments/scale, statefulsets/scale]
     verbs: [get, patch]
+---
+# 노드 배치 멈춤·재개 (cordon). 노드는 네임스페이스가 없어 관리기가 ClusterRoleBinding 으로 연결한다.
+# changes-policy.yaml 이 spec.unschedulable 로 좁힌다. 그 정책 없이 쓰지 않는다.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: kubescope-user-node-cordon }
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, patch]
+---
+# 노드 비우기 (drain). Pod 를 쫓아내기만 한다 (eviction: PDB 를 지킨다). Pod 목록은 주지 않는다:
+# live 가 수집한 기록에서 노드의 Pod 를 찾는다. RBAC 은 모든 Pod 의 eviction 에 열리므로 어느 Pod 인지는 live 가 좁히고,
+# changes-policy.yaml 이 종료 대기를 바꾸는 eviction 과 보호하는 네임스페이스를 막는다.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: kubescope-user-node-drain }
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+---
+# 노드 로그 (kubelet, 컨테이너 런타임). 쿠버네티스의 노드 로그 조회(/api/v1/nodes/<노드>/proxy/logs/?query=kubelet)를 쓴다.
+# 주의: nodes/proxy 는 kubelet API 전체로 가는 문이다 (Pod exec 포함, admission 을 거치지 않는다).
+# 이 신원은 live 를 거쳐서만 쓰이고 live 는 /logs/ 만 부른다. 사용자에게 이 신원의 토큰을 내주는 기능과 함께 쓰지 않는다.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: kubescope-user-node-logs }
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [nodes/proxy]
+    verbs: [get]
 ---
 # ConfigMap 값 수정. changes-policy.yaml 이 이미 있는 키 하나의 값으로 좁힌다. 그 정책 없이 쓰지 않는다.
 apiVersion: rbac.authorization.k8s.io/v1
