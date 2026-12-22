@@ -8,6 +8,15 @@ clientIpHeader: CF-Connecting-IP
 # 비밀값은 External Secrets 의 Password 생성기로 만든다 (아래 extraObjects)
 secrets: { generate: false }
 networkPolicy: cilium
+# 터미널(왼쪽 메뉴). 네임스페이스와 정책은 components/platform/rbac 의 kubescope-terminal.yaml, kubescope-node-shell.yaml 이 만든다.
+# kubectl: 사람마다 하나인 작업 Pod 에서 치고, live 의 프록시가 그 사람의 신원과 KubeScope 권한으로 보낸다 (terminal.kubectl).
+terminal:
+  enabled: true
+  image: docker.io/alpine/k8s:1.35.12@sha256:557fa9e0d361fb4cc79188fbce28c0dfcdbc94de7d01e2634f263d20ce5850ab
+# 노드: root 셸. 승인된 요청(node.shell)으로 30분까지, 최고 관리자는 요청 없이 연다.
+nodeShell:
+  enabled: true
+  image: docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
 expose: gateway
 gateway:
   parentRefs:
