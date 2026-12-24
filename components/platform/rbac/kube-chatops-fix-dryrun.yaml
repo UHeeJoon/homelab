@@ -17,6 +17,25 @@ rules:
   - apiGroups: [autoscaling]
     resources: [horizontalpodautoscalers]
     verbs: [get, patch]
+  # 새 리소스 수정안 (KubeScope 만들기 화면): 없는 리소스의 server-side apply 는 create 권한도 본다. 저장은 아래 VAP 가 막는다
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [configmaps, services, persistentvolumeclaims, serviceaccounts]
+    verbs: [get, create, patch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [create]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, create, patch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, create, patch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, create, patch]
 ---
 # 이 계정의 쓰기는 무엇이든(권한이 실수로 넓어져도) dry-run 일 때만 받는다.
 apiVersion: admissionregistration.k8s.io/v1
